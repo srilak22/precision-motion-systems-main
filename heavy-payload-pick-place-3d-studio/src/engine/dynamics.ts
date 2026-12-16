@@ -38,12 +38,19 @@ export interface SafetyGuardResult {
 }
 
 const BASE_LINK_MASSES_KG = {
-  base: 1150,
-  turret: 1450,
-  lowerArm: 780,
-  forearm: 620,
-  wristEoat: 260,
+  base: 1250,
+  turret: 1550,
+  lowerArm: 680,
+  forearm: 480,
+  wristEoat: 150, // 150 kg EOAT + 1,000 kg payload = 1,150 kg total flange load
 };
+
+export interface RoomClearanceResult {
+  collisionDetected: boolean;
+  ceilingBreach: boolean;
+  peakZMm: number;
+  reason: string | null;
+}
 
 export function checkRoomClearance(
   fk: FKResult,
@@ -51,30 +58,40 @@ export function checkRoomClearance(
   roomWidthMm: number,
   ceilingHeightMm: number,
   baseOffset: Vec3 = { x: 0, y: 0, z: 0 }
-): SafetyGuardResult {
+): RoomClearanceResult {
   const halfL = roomLengthMm / 2000;
   const halfW = roomWidthMm / 2000;
-  const maxH = ceilingHeightMm / 1000;
+  const maxAllowedH = (ceilingHeightMm - 300) / 1000; // Must leave >= 300 mm ceiling clearance
 
+  let peakZ = 0;
   const points = [...fk.jointPositions, fk.tcp];
+  for (const p of points) {
+    const wz = p.z + baseOffset.z;
+    if (wz > peakZ) peakZ = wz;
+  }
+
   for (const p of points) {
     const wx = p.x + baseOffset.x;
     const wy = p.y + baseOffset.y;
     const wz = p.z + baseOffset.z;
-    if (wz > maxH) {
+    if (wz > maxAllowedH) {
       return {
         collisionDetected: true,
-        reason: `CEILING CLEARANCE BREACH (${(wz * 1000).toFixed(0)} > ${ceilingHeightMm} mm)`,
+        ceilingBreach: true,
+        peakZMm: peakZ * 1000,
+        reason: `CEILING CLEARANCE BREACH (${(wz * 1000).toFixed(0)} > ${ceilingHeightMm - 300} mm limit)`,
       };
     }
     if (Math.abs(wx) > halfL || Math.abs(wy) > halfW) {
       return {
         collisionDetected: true,
+        ceilingBreach: false,
+        peakZMm: peakZ * 1000,
         reason: `WALL BOUNDARY BREACH (Room ${roomLengthMm}×${roomWidthMm} mm)`,
       };
     }
   }
-  return { collisionDetected: false, reason: null };
+  return { collisionDetected: false, ceilingBreach: false, peakZMm: peakZ * 1000, reason: null };
 }
 
 export function checkSafetyGuard(
@@ -167,10 +184,11 @@ export function computeDynamics(
   const q3AccRad = degToRad(jointAccelDegPerSec2[2]);
   const j2InertialTorqueNm = I_eff_J2 * (q2AccRad + 0.45 * q3AccRad);
 
+  // Hydropneumatic Counterbalance: 145 bar N2 charge offsetting up to 44.0 kNm static torque
   const q2Rad = degToRad(jointsDeg[1]);
-  const cylinderFactor = 0.57 + 0.05 * Math.sin(Math.max(0.15, q2Rad));
+  const nominalCbNm = 44000 * Math.min(1, Math.max(0.25, Math.abs(Math.sin(q2Rad)) * 1.15));
   const j2CounterbalanceTorqueNm = counterbalanceActive
-    ? j2GrossStaticTorqueNm * cylinderFactor
+    ? Math.min(Math.max(0, j2GrossStaticTorqueNm), nominalCbNm)
     : 0;
 
   const j2NetServoTorqueNm =
@@ -199,7 +217,7 @@ export function computeDynamics(
   const foundationVerticalForceKn = (totalMassKg * (effectiveGravityMs2 + verticalDynamicAccel)) / 1000;
 
   const counterbalancePressureBar = counterbalanceActive
-    ? (145 + 38 * Math.sin(q2Rad) + (payloadAttached ? (payloadKg / 1000) * 16 : 0)) * Math.max(0.25, gravityG)
+    ? (145 + 18 * Math.sin(q2Rad) + (payloadAttached ? (payloadKg / 1000) * 6 : 0)) * Math.max(0.25, gravityG)
     : 0;
 
   const reachRatio = Math.max(0, rTcp / Math.max(1.0, specs.maxReachM));

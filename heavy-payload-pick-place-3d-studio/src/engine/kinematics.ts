@@ -32,12 +32,12 @@ export interface KinematicSpecs {
 }
 
 export const DEFAULT_KINEMATIC_SPECS: KinematicSpecs = {
-  d1: 1.100,
+  d1: 1.450,
   a1: 0.450,
-  a2: 2.150,
-  d4: 2.050,
+  a2: 2.400,
+  d4: 2.150,
   d6: 0.350,
-  maxReachM: 5.000,
+  maxReachM: 5.350,
   maxTcpSpeedMps: 2.2,
 };
 

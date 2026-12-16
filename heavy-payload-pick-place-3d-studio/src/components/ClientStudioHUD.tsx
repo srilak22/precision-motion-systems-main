@@ -124,6 +124,8 @@ interface ClientStudioHUDProps {
   collisionReason: string | null;
   roomCollision: boolean;
   roomCollisionReason: string | null;
+  ceilingBreach: boolean;
+  peakZMm: number;
   // Custom Spec & Client Validation Config
   kinematicSpecs: KinematicSpecs;
   massUnit: MassUnit;
@@ -211,6 +213,8 @@ export const ClientStudioHUD: React.FC<ClientStudioHUDProps> = ({
   collisionReason,
   roomCollision,
   roomCollisionReason,
+  ceilingBreach,
+  peakZMm,
   kinematicSpecs,
   massUnit,
   onMassUnitChange,
@@ -457,12 +461,12 @@ export const ClientStudioHUD: React.FC<ClientStudioHUDProps> = ({
           </div>
         </div>
 
-        {/* PRIMARY INDUSTRIAL USE-CASE SWITCHER */}
+        {/* PRIMARY INDUSTRIAL USE-CASE SWITCHER (3 Defined Baselines) */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/80 pt-1.5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1">
             Select Industrial Use Case:
           </span>
-          {(Object.keys(USE_CASE_PRESETS) as UseCaseId[]).map((id) => {
+          {(['PICK_PLACE_6AX', 'ARCH_PAINT_8AX', 'AUTO_PAINT_8AX'] as UseCaseId[]).map((id) => {
             const p = USE_CASE_PRESETS[id];
             return (
               <button
@@ -1271,6 +1275,58 @@ export const ClientStudioHUD: React.FC<ClientStudioHUDProps> = ({
                   <div className="font-bold">{tcpMm.z.toFixed(0)}</div>
                 </div>
               </div>
+            </div>
+
+            {/* REQUIREMENTS COMPLIANCE & ENGINEERING ANALYSIS */}
+            <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#0F172A]">
+                Requirements Compliance
+              </div>
+              {(() => {
+                const ceilPass = !ceilingBreach && peakZMm <= requirements.ceilingHeightMm - 300;
+                const dutyPass = dynamics.j2ServoDutyCyclePct < 75;
+                const roiPass = estimatedCycleSec <= requirements.targetCycleSec + 0.5;
+                const safetyPass = eStopDriftMm <= requirements.maxDriftLimitMm && !collisionDetected;
+                const rows = [
+                  {
+                    label: `Ceiling (${peakZMm.toFixed(0)}/${requirements.ceilingHeightMm - 300}mm)`,
+                    pass: ceilPass,
+                    badge: ceilPass ? 'PASS' : 'BREACH',
+                  },
+                  {
+                    label: `MTBF Duty (${dynamics.j2ServoDutyCyclePct.toFixed(0)}% < 75%)`,
+                    pass: dutyPass,
+                    badge: dutyPass ? 'PASS' : 'WARN',
+                  },
+                  {
+                    label: `ROI (${estimatedCycleSec.toFixed(1)}s / ${estimatedJph} JPH)`,
+                    pass: roiPass,
+                    badge: roiPass ? 'PASS' : 'SLOW',
+                  },
+                  {
+                    label: `24×M24 · SS1 (${eStopDriftMm.toFixed(0)}/${requirements.maxDriftLimitMm}mm)`,
+                    pass: safetyPass,
+                    badge: safetyPass ? 'PASS' : 'FAIL',
+                  },
+                ];
+                return rows.map((r) => (
+                  <div
+                    key={r.label}
+                    className="flex items-center justify-between text-[10px] font-mono-tech"
+                  >
+                    <span className="text-slate-600 truncate pr-1">{r.label}</span>
+                    <span
+                      className={`rounded px-1.5 py-0.2 font-bold border ${
+                        r.pass
+                          ? 'bg-emerald-50 text-[#059669] border-emerald-200'
+                          : 'bg-red-50 text-[#DC2626] border-red-200'
+                      }`}
+                    >
+                      {r.badge}
+                    </span>
+                  </div>
+                ));
+              })()}
             </div>
 
             {/* Civil & J2 Torque */}

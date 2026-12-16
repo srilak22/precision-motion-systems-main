@@ -90,6 +90,7 @@ interface RobotSceneProps {
   roomWidthMm: number;
   ceilingHeightMm: number;
   roomCollision: boolean;
+  ceilingBreach: boolean;
   paintCanvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
   paintTextureVersion: number;
   sprayActive: boolean;
@@ -134,6 +135,7 @@ export const RobotScene: React.FC<RobotSceneProps> = ({
   roomWidthMm,
   ceilingHeightMm,
   roomCollision,
+  ceilingBreach,
   paintCanvasRef,
   paintTextureVersion,
   sprayActive,
@@ -314,7 +316,7 @@ export const RobotScene: React.FC<RobotSceneProps> = ({
       <gridHelper args={[18, 18, '#94A3B8', '#CBD5E1']} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.004]} />
 
       {/* ===================================================================== */}
-      {/* LAYER 2: LIVE 3D WIREFRAME ROOM CLEARANCE BOX                         */}
+      {/* LAYER 2: LIVE 3D WIREFRAME ROOM CLEARANCE BOX & CEILING PLANE         */}
       {/* ===================================================================== */}
       <mesh position={[0, 0, roomH / 2]}>
         <boxGeometry args={[roomL, roomW, roomH]} />
@@ -322,9 +324,15 @@ export const RobotScene: React.FC<RobotSceneProps> = ({
           color={roomCollision ? '#DC2626' : '#64748B'}
           wireframe
           transparent
-          opacity={roomCollision ? 0.75 : 0.25}
+          opacity={roomCollision ? 0.8 : 0.25}
         />
       </mesh>
+      {ceilingBreach && (
+        <mesh position={[0, 0, roomH]}>
+          <planeGeometry args={[roomL, roomW]} />
+          <meshBasicMaterial color="#DC2626" transparent opacity={0.22} side={THREE.DoubleSide} />
+        </mesh>
+      )}
 
       {/* ===================================================================== */}
       {/* EXTERNAL AXES INFRASTRUCTURE (7th/8th/9th Axes)                       */}
@@ -690,20 +698,51 @@ export const RobotScene: React.FC<RobotSceneProps> = ({
         </>
       )}
 
-      {/* Safety Fence Perimeter */}
+      {/* Safety Perimeter Fence: 11,000 mm x 11,000 mm x 2,200 mm with Light-Curtain Portals */}
       {showSafetyFence && (
         <group>
+          {/* Corner & Mid Stanchions (2.2 m high) */}
           {[
-            [-roomL / 2, -roomW / 2],
-            [roomL / 2, -roomW / 2],
-            [-roomL / 2, roomW / 2],
-            [roomL / 2, roomW / 2],
+            [-5.5, -5.5],
+            [5.5, -5.5],
+            [-5.5, 5.5],
+            [5.5, 5.5],
+            [0, -5.5],
+            [0, 5.5],
+            [-5.5, 0],
+            [5.5, 0],
           ].map(([fx, fy], idx) => (
-            <mesh key={idx} castShadow position={[fx, fy, 1.0]}>
-              <boxGeometry args={[0.1, 0.1, 2.0]} />
+            <mesh key={idx} castShadow position={[fx, fy, 1.1]}>
+              <boxGeometry args={[0.1, 0.1, 2.2]} />
               <meshStandardMaterial color="#F59E0B" />
             </mesh>
           ))}
+          {/* Top & Mid Safety Rails */}
+          {[1.1, 2.15].map((rz) => (
+            <group key={rz}>
+              <mesh position={[0, 5.5, rz]}>
+                <boxGeometry args={[11.0, 0.05, 0.05]} />
+                <meshStandardMaterial color="#F59E0B" />
+              </mesh>
+              <mesh position={[0, -5.5, rz]}>
+                <boxGeometry args={[11.0, 0.05, 0.05]} />
+                <meshStandardMaterial color="#F59E0B" />
+              </mesh>
+              <mesh position={[-5.5, 0, rz]}>
+                <boxGeometry args={[0.05, 11.0, 0.05]} />
+                <meshStandardMaterial color="#F59E0B" />
+              </mesh>
+            </group>
+          ))}
+          {/* Loading Light-Curtain Portals on +X Front Face (Station A & B entry) */}
+          <mesh position={[5.5, -2.5, 1.1]}>
+            <boxGeometry args={[0.04, 3.2, 2.1]} />
+            <meshBasicMaterial color="#0EA5E9" transparent opacity={0.14} />
+          </mesh>
+          <mesh position={[5.5, 2.5, 1.1]}>
+            <boxGeometry args={[0.04, 3.2, 2.1]} />
+            <meshBasicMaterial color="#0EA5E9" transparent opacity={0.14} />
+          </mesh>
         </group>
       )}
 

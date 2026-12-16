@@ -102,8 +102,8 @@ export type PickPlaceState =
   | 'GRIP_RELEASE'
   | 'RETRACT_HOME';
 
-export const DEFAULT_STATION_A: Vec3 = { x: 3.8, y: -1.8, z: 0.8 };
-export const DEFAULT_STATION_B: Vec3 = { x: 3.6, y: 2.1, z: 1.1 };
+export const DEFAULT_STATION_A: Vec3 = { x: 3.8, y: -1.9, z: 0.95 };
+export const DEFAULT_STATION_B: Vec3 = { x: 3.6, y: 2.1, z: 1.35 };
 export const HOME_JOINTS: JointAnglesDeg = [0, 12, -12, 0, 90, 0];
 
 export function getWaypointJoints(

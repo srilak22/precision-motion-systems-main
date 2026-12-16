@@ -90,7 +90,9 @@ interface SceneControllerProps {
     collisionDetected: boolean,
     collisionReason: string | null,
     roomCollision: boolean,
-    roomCollisionReason: string | null
+    roomCollisionReason: string | null,
+    ceilingBreach: boolean,
+    peakZMm: number
   ) => void;
 }
 
@@ -390,7 +392,7 @@ const SceneController: React.FC<SceneControllerProps> = ({
       deflectionCompEnabled,
       counterbalanceActive,
       requirements.gravityG,
-      140,
+      400, // 400 mm axial CoG
       maxJ2TorqueKnm,
       kinematicSpecs
     );
@@ -438,7 +440,9 @@ const SceneController: React.FC<SceneControllerProps> = ({
       guard.collisionDetected,
       guard.reason,
       roomGuard.collisionDetected,
-      roomGuard.reason
+      roomGuard.reason,
+      roomGuard.ceilingBreach,
+      roomGuard.peakZMm
     );
   });
 
@@ -561,6 +565,8 @@ export function App() {
   const [collisionReason, setCollisionReason] = useState<string | null>(null);
   const [roomCollision, setRoomCollision] = useState<boolean>(false);
   const [roomCollisionReason, setRoomCollisionReason] = useState<string | null>(null);
+  const [ceilingBreach, setCeilingBreach] = useState<boolean>(false);
+  const [peakZMm, setPeakZMm] = useState<number>(0);
   const [trailPoints, setTrailPoints] = useState<TrailPoint[]>([]);
   const [oscilloscopeData, setOscilloscopeData] = useState<OscilloscopeSample[]>([]);
   const [ikTargetPos, setIkTargetPos] = useState<Vec3>(() => computeFK(HOME_JOINTS, kinematicSpecs).tcp);
@@ -620,7 +626,9 @@ export function App() {
       collided: boolean,
       collReason: string | null,
       roomColl: boolean,
-      roomCollReason: string | null
+      roomCollReason: string | null,
+      ceilBreach: boolean,
+      pZMm: number
     ) => {
       setJointsDeg([...j]);
       setExtAxes({ ...ext });
@@ -635,6 +643,8 @@ export function App() {
       setCollisionReason(collReason);
       setRoomCollision(roomColl);
       setRoomCollisionReason(roomCollReason);
+      setCeilingBreach(ceilBreach);
+      setPeakZMm(pZMm);
 
       setPeakMetrics((prev) => ({
         peakJ2TorqueKnm: Math.max(prev.peakJ2TorqueKnm, Math.abs(d.j2NetServoTorqueNm) / 1000),
@@ -880,6 +890,7 @@ export function App() {
             roomWidthMm={requirements.roomWidthMm}
             ceilingHeightMm={requirements.ceilingHeightMm}
             roomCollision={roomCollision}
+            ceilingBreach={ceilingBreach}
             paintCanvasRef={paintCanvasRef}
             paintTextureVersion={paintTextureVersion}
             sprayActive={sprayActive}
@@ -986,6 +997,8 @@ export function App() {
         collisionReason={collisionReason}
         roomCollision={roomCollision}
         roomCollisionReason={roomCollisionReason}
+        ceilingBreach={ceilingBreach}
+        peakZMm={peakZMm}
         kinematicSpecs={kinematicSpecs}
         massUnit={massUnit}
         onMassUnitChange={setMassUnit}
