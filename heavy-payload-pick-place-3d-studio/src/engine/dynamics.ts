@@ -45,6 +45,38 @@ const BASE_LINK_MASSES_KG = {
   wristEoat: 260,
 };
 
+export function checkRoomClearance(
+  fk: FKResult,
+  roomLengthMm: number,
+  roomWidthMm: number,
+  ceilingHeightMm: number,
+  baseOffset: Vec3 = { x: 0, y: 0, z: 0 }
+): SafetyGuardResult {
+  const halfL = roomLengthMm / 2000;
+  const halfW = roomWidthMm / 2000;
+  const maxH = ceilingHeightMm / 1000;
+
+  const points = [...fk.jointPositions, fk.tcp];
+  for (const p of points) {
+    const wx = p.x + baseOffset.x;
+    const wy = p.y + baseOffset.y;
+    const wz = p.z + baseOffset.z;
+    if (wz > maxH) {
+      return {
+        collisionDetected: true,
+        reason: `CEILING CLEARANCE BREACH (${(wz * 1000).toFixed(0)} > ${ceilingHeightMm} mm)`,
+      };
+    }
+    if (Math.abs(wx) > halfL || Math.abs(wy) > halfW) {
+      return {
+        collisionDetected: true,
+        reason: `WALL BOUNDARY BREACH (Room ${roomLengthMm}×${roomWidthMm} mm)`,
+      };
+    }
+  }
+  return { collisionDetected: false, reason: null };
+}
+
 export function checkSafetyGuard(
   fk: FKResult,
   ikErrorMm = 0

@@ -4,7 +4,7 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
-  DEFAULT_KINEMATIC_SPECS,
+  ExternalAxes,
   FKResult,
   JointAnglesDeg,
   KinematicSpecs,
@@ -16,6 +16,7 @@ import {
 } from './engine/kinematics';
 import {
   DynamicsTelemetry,
+  checkRoomClearance,
   checkSafetyGuard,
   computeDynamics,
 } from './engine/dynamics';
@@ -23,7 +24,6 @@ import {
   CycleSegmentContext,
   DEFAULT_STATION_A,
   DEFAULT_STATION_B,
-  EOAT_LABELS,
   EoatType,
   HOME_JOINTS,
   MassUnit,
@@ -31,10 +31,18 @@ import {
   PayloadPresetId,
   createInitialCycleContext,
   estimateCycleMetrics,
-  formatMassDisplay,
   setupStateTransition,
   stepPickPlaceCycle,
 } from './engine/workcellConfig';
+import {
+  SevenLayerRequirements,
+  USE_CASE_PRESETS,
+  UseCaseId,
+  exportEngineeringPdf,
+  generateBOM,
+  getRobotBaseOffset,
+  requirementsToKinematicSpecs,
+} from './engine/systemsEngineering';
 import { RobotScene, TrailPoint } from './components/RobotScene';
 import {
   ActiveJogCommand,
@@ -45,6 +53,8 @@ import {
 } from './components/ClientStudioHUD';
 
 interface SceneControllerProps {
+  useCaseId: UseCaseId;
+  requirements: SevenLayerRequirements;
   mode: 'AUTO' | 'TEACH';
   isPlaying: boolean;
   eStopActive: boolean;
@@ -52,10 +62,6 @@ interface SceneControllerProps {
   manualJogSpeedPct: number;
   activeJogRef: React.MutableRefObject<ActiveJogCommand>;
   kinematicSpecs: KinematicSpecs;
-  customPayloadKg: number;
-  cogOffsetMm: number;
-  axialCogOffsetMm: number;
-  gravityG: number;
   maxJ2TorqueKnm: number;
   stationA: Vec3;
   stationB: Vec3;
@@ -64,11 +70,17 @@ interface SceneControllerProps {
   cameraPreset: CameraPreset;
   gizmoDragging: boolean;
   jointsRef: React.MutableRefObject<JointAnglesDeg>;
+  extAxesRef: React.MutableRefObject<ExternalAxes>;
   cycleCtxRef: React.MutableRefObject<CycleSegmentContext>;
+  paintCanvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
+  paintedCellsRef: React.MutableRefObject<Set<string>>;
+  onPaintTick: (areaM2: number, uniformityPct: number, sprayActive: boolean) => void;
   onReachLimitToast: (msg: string) => void;
   onFrameSync: (
     joints: JointAnglesDeg,
+    ext: ExternalAxes,
     fk: FKResult,
+    worldTcp: Vec3,
     dyn: DynamicsTelemetry,
     tcpSpeedMps: number,
     cycleCtx: CycleSegmentContext,
@@ -76,11 +88,15 @@ interface SceneControllerProps {
     oscSample: OscilloscopeSample | null,
     eStopDriftMm: number,
     collisionDetected: boolean,
-    collisionReason: string | null
+    collisionReason: string | null,
+    roomCollision: boolean,
+    roomCollisionReason: string | null
   ) => void;
 }
 
 const SceneController: React.FC<SceneControllerProps> = ({
+  useCaseId,
+  requirements,
   mode,
   isPlaying,
   eStopActive,
@@ -88,10 +104,6 @@ const SceneController: React.FC<SceneControllerProps> = ({
   manualJogSpeedPct,
   activeJogRef,
   kinematicSpecs,
-  customPayloadKg,
-  cogOffsetMm,
-  axialCogOffsetMm,
-  gravityG,
   maxJ2TorqueKnm,
   stationA,
   stationB,
@@ -100,7 +112,11 @@ const SceneController: React.FC<SceneControllerProps> = ({
   cameraPreset,
   gizmoDragging,
   jointsRef,
+  extAxesRef,
   cycleCtxRef,
+  paintCanvasRef,
+  paintedCellsRef,
+  onPaintTick,
   onReachLimitToast,
   onFrameSync,
 }) => {
@@ -109,35 +125,40 @@ const SceneController: React.FC<SceneControllerProps> = ({
 
   const prevJointsRef = useRef<JointAnglesDeg>([...jointsRef.current]);
   const prevVelRef = useRef<JointAnglesDeg>([0, 0, 0, 0, 0, 0]);
-  const prevTcpRef = useRef<Vec3>(computeFK(jointsRef.current, kinematicSpecs).tcp);
+  const prevWorldTcpRef = useRef<Vec3>(computeFK(jointsRef.current, kinematicSpecs).tcp);
   const eStopScaleRef = useRef<number>(1.0);
   const eStopDriftMmRef = useRef<number>(0);
   const prevEStopRef = useRef<boolean>(false);
   const simTimeRef = useRef<number>(0);
+  const autoPhaseTimeRef = useRef<number>(0);
   const lastSampleTimeRef = useRef<number>(0);
-  const lastTrailTcpRef = useRef<Vec3>(prevTcpRef.current);
+  const lastTrailTcpRef = useRef<Vec3>(prevWorldTcpRef.current);
 
   useEffect(() => {
     if (cameraPreset === 'FREE') return;
     if (cameraPreset === 'ISO') {
-      camera.position.set(8.2, 5.6, 6.8);
-      controlsRef.current?.target.set(1.6, 1.3, 0);
+      camera.position.set(8.6, 5.8, 7.2);
+      controlsRef.current?.target.set(0.8, 1.4, 0);
       controlsRef.current?.update();
     } else if (cameraPreset === 'SIDE') {
-      camera.position.set(2.2, 2.0, 9.6);
-      controlsRef.current?.target.set(2.2, 1.5, 0);
+      camera.position.set(1.5, 2.2, 10.2);
+      controlsRef.current?.target.set(1.5, 1.6, 0);
       controlsRef.current?.update();
     } else if (cameraPreset === 'TOP') {
-      camera.position.set(1.8, 12.8, 0.01);
-      controlsRef.current?.target.set(1.8, 0, 0);
+      camera.position.set(0.5, 13.5, 0.01);
+      controlsRef.current?.target.set(0.5, 0, 0);
       controlsRef.current?.update();
     } else if (cameraPreset === 'WRIST') {
       const fk = computeFK(jointsRef.current, kinematicSpecs);
-      camera.position.set(fk.tcp.x + 1.3, fk.tcp.z + 0.9, -fk.tcp.y + 1.4);
-      controlsRef.current?.target.set(fk.tcp.x, fk.tcp.z, -fk.tcp.y);
+      const base = getRobotBaseOffset(useCaseId, extAxesRef.current);
+      const wx = fk.tcp.x + base.x;
+      const wy = fk.tcp.y + base.y;
+      const wz = fk.tcp.z + base.z;
+      camera.position.set(wx + 1.3, wz + 0.9, -wy + 1.4);
+      controlsRef.current?.target.set(wx, wz, -wy);
       controlsRef.current?.update();
     }
-  }, [cameraPreset, camera, jointsRef, kinematicSpecs]);
+  }, [cameraPreset, camera, jointsRef, extAxesRef, kinematicSpecs, useCaseId]);
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(0.05, rawDelta);
@@ -156,7 +177,7 @@ const SceneController: React.FC<SceneControllerProps> = ({
 
     const effectiveDt = dt * eStopScaleRef.current;
 
-    // 1. 60 FPS Manual Press-and-Hold Jogging Loop
+    // 1. 60 FPS Manual Press-and-Hold Jogging Loop (J1-J6, J7-J9, Cartesian, Home)
     const activeJog = activeJogRef.current;
     if (mode === 'TEACH' && activeJog && effectiveDt > 1e-5) {
       const feedScale = Math.max(0.05, manualJogSpeedPct / 100);
@@ -166,19 +187,25 @@ const SceneController: React.FC<SceneControllerProps> = ({
         next[activeJog.index] += activeJog.dir * maxSpd * feedScale * effectiveDt;
         const clamped = clampJoints(next);
         jointsRef.current = clamped.joints;
-        if (clamped.limitHit) {
-          onReachLimitToast(`J${activeJog.index + 1} Mechanical Limit Reached`);
+        if (clamped.limitHit) onReachLimitToast(`J${activeJog.index + 1} Limit Reached`);
+      } else if (activeJog.type === 'EXT') {
+        const ext = { ...extAxesRef.current };
+        if (activeJog.axis === 'j7') {
+          ext.j7 = Math.max(0, Math.min(requirements.j7TravelMm / 1000, ext.j7 + activeJog.dir * 1.4 * feedScale * effectiveDt));
+        } else if (activeJog.axis === 'j8') {
+          const maxJ8 = useCaseId === 'ARCH_PAINT_8AX' ? requirements.j8TravelMm / 1000 : 90;
+          const spd = useCaseId === 'ARCH_PAINT_8AX' ? 0.8 : 45;
+          ext.j8 = Math.max(useCaseId === 'STRUCT_FAB_9AX' ? -90 : 0, Math.min(maxJ8, ext.j8 + activeJog.dir * spd * feedScale * effectiveDt));
+        } else if (activeJog.axis === 'j9') {
+          ext.j9 = Math.max(-360, Math.min(360, ext.j9 + activeJog.dir * 60 * feedScale * effectiveDt));
         }
+        extAxesRef.current = ext;
       } else if (activeJog.type === 'HOME') {
         const next: JointAnglesDeg = [...jointsRef.current];
         for (let i = 0; i < 6; i++) {
           const diff = HOME_JOINTS[i] - next[i];
           const maxStep = ROBOT_SPECS.joints[i].maxSpeedDegPerSec * feedScale * effectiveDt;
-          if (Math.abs(diff) <= maxStep) {
-            next[i] = HOME_JOINTS[i];
-          } else {
-            next[i] += Math.sign(diff) * maxStep;
-          }
+          next[i] = Math.abs(diff) <= maxStep ? HOME_JOINTS[i] : next[i] + Math.sign(diff) * maxStep;
         }
         jointsRef.current = next;
       } else if (activeJog.type === 'CARTESIAN') {
@@ -201,38 +228,129 @@ const SceneController: React.FC<SceneControllerProps> = ({
       }
     }
 
-    // 2. Automated Pick-and-Place Cycle
-    const currentFkPre = computeFK(jointsRef.current, kinematicSpecs);
-    const guardPre = checkSafetyGuard(currentFkPre, cycleCtxRef.current.ikErrorMm);
+    // 2. Automated Multi-Use-Case Simulation Loops
+    let sprayActive = false;
+    if (mode === 'AUTO' && isPlaying && effectiveDt > 1e-5) {
+      const spdScale = speedOverridePct / 100;
+      autoPhaseTimeRef.current += effectiveDt * spdScale;
+      const t = autoPhaseTimeRef.current;
 
-    if (mode === 'AUTO' && isPlaying && effectiveDt > 1e-5 && !guardPre.collisionDetected) {
-      if (cycleCtxRef.current.state === 'HOME' && cycleCtxRef.current.elapsedInState === 0) {
-        cycleCtxRef.current = setupStateTransition(
-          cycleCtxRef.current,
-          'APPROACH_PICK',
-          jointsRef.current,
-          speedOverridePct,
-          stationA,
-          stationB,
-          kinematicSpecs
-        );
+      if (useCaseId === 'PICK_PLACE_6AX') {
+        const currentFkPre = computeFK(jointsRef.current, kinematicSpecs);
+        const guardPre = checkSafetyGuard(currentFkPre, cycleCtxRef.current.ikErrorMm);
+        if (!guardPre.collisionDetected) {
+          if (cycleCtxRef.current.state === 'HOME' && cycleCtxRef.current.elapsedInState === 0) {
+            cycleCtxRef.current = setupStateTransition(
+              cycleCtxRef.current,
+              'APPROACH_PICK',
+              jointsRef.current,
+              speedOverridePct,
+              stationA,
+              stationB,
+              kinematicSpecs
+            );
+          }
+          const res = stepPickPlaceCycle(
+            cycleCtxRef.current,
+            effectiveDt,
+            jointsRef.current,
+            speedOverridePct,
+            stationA,
+            stationB,
+            kinematicSpecs
+          );
+          cycleCtxRef.current = res.ctx;
+          jointsRef.current = res.joints;
+        }
+      } else if (useCaseId === 'ARCH_PAINT_8AX') {
+        // 8-Axis Architectural Wall Painting Raster Sweep
+        const maxTrack = Math.max(1, requirements.j7TravelMm / 1000);
+        const maxMast = Math.max(0.5, requirements.j8TravelMm / 1000);
+        const sweepPeriod = 14;
+        const phase = (t % sweepPeriod) / sweepPeriod;
+        const row = Math.floor((t / sweepPeriod) % 4);
+        const dir = row % 2 === 0 ? phase : 1 - phase;
+
+        extAxesRef.current = {
+          j7: 0.4 + dir * (maxTrack - 0.8),
+          j8: 0.25 + (row / 3) * (maxMast - 0.5),
+          j9: 0,
+        };
+        jointsRef.current = [90, 22 + Math.sin(t * 2.5) * 8, -18, 0, -4, 0];
+        sprayActive = true;
+      } else if (useCaseId === 'AUTO_PAINT_8AX') {
+        // 8-Axis Automotive Booth Pass + Synchronized Door Opener
+        const maxTrack = Math.max(1, requirements.j7TravelMm / 1000);
+        const pass = 0.5 + 0.5 * Math.sin(t * 0.55);
+        extAxesRef.current = {
+          j7: 0.6 + pass * (maxTrack - 1.2),
+          j8: 35 + 40 * Math.sin(t * 0.7), // Door opener angle 0..75 deg
+          j9: 0,
+        };
+        jointsRef.current = [-90, 34 + Math.sin(t * 1.8) * 12, -32, 0, 12, t * 40 % 360];
+        sprayActive = true;
+      } else if (useCaseId === 'STRUCT_FAB_9AX') {
+        // 9-Axis Structural Fab: 7th-axis track + 8th/9th-axis 2-DOF positioner
+        const maxTrack = Math.max(1, requirements.j7TravelMm / 1000);
+        extAxesRef.current = {
+          j7: (0.5 + 0.5 * Math.sin(t * 0.45)) * (maxTrack - 1.0) + 0.5,
+          j8: 25 * Math.sin(t * 0.6),
+          j9: (t * 28) % 360,
+        };
+        jointsRef.current = [90, 28 + Math.sin(t * 1.4) * 10, -24, 0, 42, 0];
       }
-      const res = stepPickPlaceCycle(
-        cycleCtxRef.current,
-        effectiveDt,
-        jointsRef.current,
-        speedOverridePct,
-        stationA,
-        stationB,
-        kinematicSpecs
-      );
-      cycleCtxRef.current = res.ctx;
-      jointsRef.current = res.joints;
     }
 
     const currentJoints = jointsRef.current;
+    const currentExt = extAxesRef.current;
     const fk = computeFK(currentJoints, kinematicSpecs);
-    const guard = mode === 'AUTO' ? checkSafetyGuard(fk, cycleCtxRef.current.ikErrorMm) : { collisionDetected: false, reason: null };
+    const baseOffset = getRobotBaseOffset(useCaseId, currentExt);
+    const worldTcp: Vec3 = {
+      x: fk.tcp.x + baseOffset.x,
+      y: fk.tcp.y + baseOffset.y,
+      z: fk.tcp.z + baseOffset.z,
+    };
+
+    // Paint onto Wall Canvas in Use Case B when spray is active near wall (y ~ 1.6m..1.9m)
+    if (useCaseId === 'ARCH_PAINT_8AX' && sprayActive && paintCanvasRef.current) {
+      const ctx2d = paintCanvasRef.current.getContext('2d');
+      if (ctx2d) {
+        // Wall spans X: [-4, +4] -> [0, 512], Z: [0, 3.8] -> [256, 0]
+        const u = (worldTcp.x + 4.0) / 8.0;
+        const v = 1.0 - worldTcp.z / 3.8;
+        if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+          const px = u * 512;
+          const py = v * 256;
+          ctx2d.fillStyle = 'rgba(14, 165, 233, 0.35)';
+          ctx2d.beginPath();
+          ctx2d.arc(px, py, 12, 0, Math.PI * 2);
+          ctx2d.fill();
+
+          const cellKey = `${Math.floor(px / 16)},${Math.floor(py / 16)}`;
+          paintedCellsRef.current.add(cellKey);
+          const areaM2 = Math.min(26.5, paintedCellsRef.current.size * 0.085);
+          const uniformity = Math.min(98.4, 86 + (paintedCellsRef.current.size % 12) * 0.9);
+          onPaintTick(areaM2, uniformity, true);
+        } else {
+          onPaintTick(paintedCellsRef.current.size * 0.085, 92.0, true);
+        }
+      }
+    } else {
+      onPaintTick(paintedCellsRef.current.size * 0.085, 94.2, sprayActive);
+    }
+
+    const guard =
+      mode === 'AUTO' && useCaseId === 'PICK_PLACE_6AX'
+        ? checkSafetyGuard(fk, cycleCtxRef.current.ikErrorMm)
+        : { collisionDetected: false, reason: null };
+
+    const roomGuard = checkRoomClearance(
+      fk,
+      requirements.roomLengthMm,
+      requirements.roomWidthMm,
+      requirements.ceilingHeightMm,
+      baseOffset
+    );
 
     const vel: JointAnglesDeg = [0, 0, 0, 0, 0, 0];
     const accel: JointAnglesDeg = [0, 0, 0, 0, 0, 0];
@@ -244,9 +362,9 @@ const SceneController: React.FC<SceneControllerProps> = ({
     }
 
     const tcpStepDistM = Math.hypot(
-      fk.tcp.x - prevTcpRef.current.x,
-      fk.tcp.y - prevTcpRef.current.y,
-      fk.tcp.z - prevTcpRef.current.z
+      worldTcp.x - prevWorldTcpRef.current.x,
+      worldTcp.y - prevWorldTcpRef.current.y,
+      worldTcp.z - prevWorldTcpRef.current.z
     );
     if (eStopActive && eStopScaleRef.current > 0) {
       eStopDriftMmRef.current += tcpStepDistM * 1000;
@@ -256,33 +374,36 @@ const SceneController: React.FC<SceneControllerProps> = ({
 
     prevJointsRef.current = [...currentJoints];
     prevVelRef.current = [...vel];
-    prevTcpRef.current = { ...fk.tcp };
+    prevWorldTcpRef.current = { ...worldTcp };
+
+    const payloadIsLoaded =
+      useCaseId === 'PICK_PLACE_6AX' ? cycleCtxRef.current.payloadAttached : true;
 
     const dyn = computeDynamics(
       fk,
       currentJoints,
       vel,
       accel,
-      cycleCtxRef.current.payloadAttached,
-      customPayloadKg,
-      cogOffsetMm,
+      payloadIsLoaded,
+      requirements.payloadKg,
+      requirements.cogOffsetMm,
       deflectionCompEnabled,
       counterbalanceActive,
-      gravityG,
-      axialCogOffsetMm,
+      requirements.gravityG,
+      140,
       maxJ2TorqueKnm,
       kinematicSpecs
     );
 
     let trailPt: TrailPoint | null = null;
     const distFromLastTrail = Math.hypot(
-      fk.tcp.x - lastTrailTcpRef.current.x,
-      fk.tcp.y - lastTrailTcpRef.current.y,
-      fk.tcp.z - lastTrailTcpRef.current.z
+      worldTcp.x - lastTrailTcpRef.current.x,
+      worldTcp.y - lastTrailTcpRef.current.y,
+      worldTcp.z - lastTrailTcpRef.current.z
     );
-    if (distFromLastTrail > 0.055) {
-      lastTrailTcpRef.current = { ...fk.tcp };
-      trailPt = { pos: { ...fk.tcp }, speedMps: tcpSpeedMps };
+    if (distFromLastTrail > 0.065) {
+      lastTrailTcpRef.current = { ...worldTcp };
+      trailPt = { pos: { ...worldTcp }, speedMps: tcpSpeedMps };
     }
 
     let oscSample: OscilloscopeSample | null = null;
@@ -297,7 +418,7 @@ const SceneController: React.FC<SceneControllerProps> = ({
 
     if (cameraPreset === 'WRIST' && controlsRef.current) {
       controlsRef.current.target.lerp(
-        new THREE.Vector3(fk.tcp.x, fk.tcp.z, -fk.tcp.y),
+        new THREE.Vector3(worldTcp.x, worldTcp.z, -worldTcp.y),
         0.12
       );
       controlsRef.current.update();
@@ -305,7 +426,9 @@ const SceneController: React.FC<SceneControllerProps> = ({
 
     onFrameSync(
       currentJoints,
+      currentExt,
       fk,
+      worldTcp,
       dyn,
       tcpSpeedMps,
       cycleCtxRef.current,
@@ -313,7 +436,9 @@ const SceneController: React.FC<SceneControllerProps> = ({
       oscSample,
       eStopDriftMmRef.current,
       guard.collisionDetected,
-      guard.reason
+      guard.reason,
+      roomGuard.collisionDetected,
+      roomGuard.reason
     );
   });
 
@@ -324,14 +449,19 @@ const SceneController: React.FC<SceneControllerProps> = ({
       enableDamping
       dampingFactor={0.08}
       minDistance={1.5}
-      maxDistance={22}
+      maxDistance={24}
       maxPolarAngle={Math.PI / 2 - 0.02}
-      target={[1.6, 1.3, 0]}
+      target={[0.8, 1.4, 0]}
     />
   );
 };
 
 export function App() {
+  const [useCaseId, setUseCaseId] = useState<UseCaseId>('PICK_PLACE_6AX');
+  const [requirements, setRequirements] = useState<SevenLayerRequirements>(
+    USE_CASE_PRESETS.PICK_PLACE_6AX.requirements
+  );
+
   const [mode, setMode] = useState<'AUTO' | 'TEACH'>('AUTO');
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [eStopActive, setEStopActive] = useState<boolean>(false);
@@ -353,20 +483,33 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => setPendantToast(null), 2200);
   }, []);
 
-  // Custom Robot & Load Spec State
-  const [kinematicSpecs, setKinematicSpecs] = useState<KinematicSpecs>(DEFAULT_KINEMATIC_SPECS);
+  // Wall painting canvas for Use Case B
+  const paintCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const paintedCellsRef = useRef<Set<string>>(new Set());
+  const [paintTextureVersion, setPaintTextureVersion] = useState(0);
+  const [areaCoatedM2, setAreaCoatedM2] = useState(0);
+  const [filmUniformityPct, setFilmUniformityPct] = useState(94.5);
+  const [sprayActive, setSprayActive] = useState(false);
+
+  useEffect(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(0, 0, 512, 256);
+    }
+    paintCanvasRef.current = canvas;
+  }, []);
+
   const [massUnit, setMassUnit] = useState<MassUnit>('ton');
-  const [gravityG, setGravityG] = useState<number>(1.0);
-  const [maxJ2TorqueKnm, setMaxJ2TorqueKnm] = useState<number>(55);
-  const [payloadPresetId, setPayloadPresetId] = useState<PayloadPresetId>('STEEL_BILLET');
-  const [customPayloadKg, setCustomPayloadKg] = useState<number>(1000);
-  const [cogOffsetMm, setCogOffsetMm] = useState<number>(220);
-  const [axialCogOffsetMm, setAxialCogOffsetMm] = useState<number>(140);
+  const [maxJ2TorqueKnm, setMaxJ2TorqueKnm] = useState<number>(58);
+  const [payloadPresetId, setPayloadPresetId] = useState<PayloadPresetId>('EV_BATTERY');
   const [eoatType, setEoatType] = useState<EoatType>('PARALLEL_CLAMP');
   const [stationA, setStationA] = useState<Vec3>(DEFAULT_STATION_A);
   const [stationB, setStationB] = useState<Vec3>(DEFAULT_STATION_B);
 
-  // Overlays & EHS Fault Toggles
   const [showEnvelope, setShowEnvelope] = useState<boolean>(true);
   const [showSafetyFence, setShowSafetyFence] = useState<boolean>(true);
   const [showTrail, setShowTrail] = useState<boolean>(true);
@@ -375,14 +518,27 @@ export function App() {
   const [counterbalanceActive, setCounterbalanceActive] = useState<boolean>(true);
   const [gizmoDragging, setGizmoDragging] = useState<boolean>(false);
 
+  const kinematicSpecs = useMemo(
+    () => requirementsToKinematicSpecs(requirements),
+    [requirements]
+  );
+
+  const bomItems = useMemo(
+    () => generateBOM(requirements, useCaseId),
+    [requirements, useCaseId]
+  );
+
   const jointsRef = useRef<JointAnglesDeg>([...HOME_JOINTS]);
+  const extAxesRef = useRef<ExternalAxes>({ j7: 2.0, j8: 0.5, j9: 0 });
   const cycleCtxRef = useRef<CycleSegmentContext>(createInitialCycleContext());
 
   const [jointsDeg, setJointsDeg] = useState<JointAnglesDeg>([...HOME_JOINTS]);
-  const [fk, setFk] = useState<FKResult>(() => computeFK(HOME_JOINTS, DEFAULT_KINEMATIC_SPECS));
+  const [extAxes, setExtAxes] = useState<ExternalAxes>({ j7: 2.0, j8: 0.5, j9: 0 });
+  const [fk, setFk] = useState<FKResult>(() => computeFK(HOME_JOINTS, kinematicSpecs));
+  const [worldTcp, setWorldTcp] = useState<Vec3>(() => computeFK(HOME_JOINTS, kinematicSpecs).tcp);
   const [dynamics, setDynamics] = useState<DynamicsTelemetry>(() =>
     computeDynamics(
-      computeFK(HOME_JOINTS, DEFAULT_KINEMATIC_SPECS),
+      computeFK(HOME_JOINTS, kinematicSpecs),
       HOME_JOINTS,
       [0, 0, 0, 0, 0, 0],
       [0, 0, 0, 0, 0, 0],
@@ -393,8 +549,8 @@ export function App() {
       true,
       1.0,
       140,
-      55,
-      DEFAULT_KINEMATIC_SPECS
+      58,
+      kinematicSpecs
     )
   );
   const [tcpSpeedMps, setTcpSpeedMps] = useState<number>(0);
@@ -403,9 +559,11 @@ export function App() {
   const [limitHit, setLimitHit] = useState<boolean>(false);
   const [collisionDetected, setCollisionDetected] = useState<boolean>(false);
   const [collisionReason, setCollisionReason] = useState<string | null>(null);
+  const [roomCollision, setRoomCollision] = useState<boolean>(false);
+  const [roomCollisionReason, setRoomCollisionReason] = useState<string | null>(null);
   const [trailPoints, setTrailPoints] = useState<TrailPoint[]>([]);
   const [oscilloscopeData, setOscilloscopeData] = useState<OscilloscopeSample[]>([]);
-  const [ikTargetPos, setIkTargetPos] = useState<Vec3>(() => computeFK(HOME_JOINTS, DEFAULT_KINEMATIC_SPECS).tcp);
+  const [ikTargetPos, setIkTargetPos] = useState<Vec3>(() => computeFK(HOME_JOINTS, kinematicSpecs).tcp);
   const [peakMetrics, setPeakMetrics] = useState({
     peakJ2TorqueKnm: 0,
     peakBaseMomentKnm: 0,
@@ -413,14 +571,46 @@ export function App() {
   });
 
   const { estimatedCycleSec, estimatedJph } = useMemo(
-    () => estimateCycleMetrics(stationA, stationB, speedOverridePct, kinematicSpecs),
-    [stationA, stationB, speedOverridePct, kinematicSpecs]
+    () =>
+      useCaseId === 'PICK_PLACE_6AX'
+        ? estimateCycleMetrics(stationA, stationB, speedOverridePct, kinematicSpecs)
+        : {
+            estimatedCycleSec: requirements.targetCycleSec / (speedOverridePct / 100),
+            estimatedJph: Math.round(3600 / (requirements.targetCycleSec / (speedOverridePct / 100))),
+          },
+    [useCaseId, stationA, stationB, speedOverridePct, kinematicSpecs, requirements.targetCycleSec]
   );
+
+  const handleUseCaseChange = (id: UseCaseId) => {
+    setUseCaseId(id);
+    const preset = USE_CASE_PRESETS[id];
+    setRequirements({ ...preset.requirements });
+    jointsRef.current = [...HOME_JOINTS];
+    extAxesRef.current = { j7: 2.0, j8: id === 'ARCH_PAINT_8AX' ? 0.6 : 0, j9: 0 };
+    cycleCtxRef.current = createInitialCycleContext();
+    setTrailPoints([]);
+    setPeakMetrics({ peakJ2TorqueKnm: 0, peakBaseMomentKnm: 0, peakDeflectionMm: 0 });
+    paintedCellsRef.current.clear();
+    if (paintCanvasRef.current) {
+      const ctx = paintCanvasRef.current.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#E2E8F0';
+        ctx.fillRect(0, 0, 512, 256);
+      }
+      setPaintTextureVersion((v) => v + 1);
+    }
+    setAreaCoatedM2(0);
+    setMassUnit(id === 'PICK_PLACE_6AX' ? 'ton' : 'kg');
+    setMaxJ2TorqueKnm(id === 'PICK_PLACE_6AX' ? 58 : 24);
+    showToast(`Loaded ${preset.shortTitle}`);
+  };
 
   const handleFrameSync = useCallback(
     (
       j: JointAnglesDeg,
+      ext: ExternalAxes,
       f: FKResult,
+      wTcp: Vec3,
       d: DynamicsTelemetry,
       spd: number,
       ctx: CycleSegmentContext,
@@ -428,10 +618,14 @@ export function App() {
       oscSample: OscilloscopeSample | null,
       driftMm: number,
       collided: boolean,
-      collReason: string | null
+      collReason: string | null,
+      roomColl: boolean,
+      roomCollReason: string | null
     ) => {
       setJointsDeg([...j]);
+      setExtAxes({ ...ext });
       setFk(f);
+      setWorldTcp(wTcp);
       setDynamics(d);
       setTcpSpeedMps(spd);
       setCycleCtx({ ...ctx });
@@ -439,6 +633,8 @@ export function App() {
       setEStopDriftMm(driftMm);
       setCollisionDetected(collided);
       setCollisionReason(collReason);
+      setRoomCollision(roomColl);
+      setRoomCollisionReason(roomCollReason);
 
       setPeakMetrics((prev) => ({
         peakJ2TorqueKnm: Math.max(prev.peakJ2TorqueKnm, Math.abs(d.j2NetServoTorqueNm) / 1000),
@@ -459,11 +655,17 @@ export function App() {
     [gizmoDragging, mode]
   );
 
+  const handlePaintTick = useCallback((area: number, unif: number, active: boolean) => {
+    setAreaCoatedM2(area);
+    setFilmUniformityPct(unif);
+    setSprayActive(active);
+    if (active) setPaintTextureVersion((v) => (v + 1) % 10000);
+  }, []);
+
   const handleSelectPreset = (id: PayloadPresetId) => {
     const preset = PAYLOAD_PRESETS[id];
     setPayloadPresetId(id);
-    setCustomPayloadKg(preset.massKg);
-    setCogOffsetMm(preset.cogOffsetMm);
+    setRequirements((r) => ({ ...r, payloadKg: preset.massKg, cogOffsetMm: preset.cogOffsetMm }));
     setEoatType(preset.recommendedEoat);
   };
 
@@ -484,8 +686,20 @@ export function App() {
     const clamped = clampJoints(next);
     jointsRef.current = clamped.joints;
     setLimitHit(clamped.limitHit);
-    if (clamped.limitHit) showToast(`J${idx + 1} Mechanical Limit Reached`);
+    if (clamped.limitHit) showToast(`J${idx + 1} Limit Reached`);
     setIkTargetPos(computeFK(clamped.joints, kinematicSpecs).tcp);
+  };
+
+  const handleDiscreteExtStep = (axis: 'j7' | 'j8' | 'j9', delta: number) => {
+    if (eStopActive) return;
+    if (mode !== 'TEACH') handleModeChange('TEACH');
+    const ext = { ...extAxesRef.current };
+    if (axis === 'j7') ext.j7 = Math.max(0, Math.min(requirements.j7TravelMm / 1000, ext.j7 + delta));
+    else if (axis === 'j8') {
+      const maxJ8 = useCaseId === 'ARCH_PAINT_8AX' ? requirements.j8TravelMm / 1000 : 90;
+      ext.j8 = Math.max(useCaseId === 'STRUCT_FAB_9AX' ? -90 : 0, Math.min(maxJ8, ext.j8 + delta));
+    } else ext.j9 = Math.max(-360, Math.min(360, ext.j9 + delta));
+    extAxesRef.current = ext;
   };
 
   const handleDiscreteCartesianStep = (
@@ -497,12 +711,8 @@ export function App() {
     const currentFk = computeFK(jointsRef.current, kinematicSpecs);
     const targetPos = { ...currentFk.tcp };
     const targetRpy = { ...currentFk.rpyDeg };
-
-    if (axis === 'x' || axis === 'y' || axis === 'z') {
-      targetPos[axis] += delta;
-    } else {
-      targetRpy[axis] += delta;
-    }
+    if (axis === 'x' || axis === 'y' || axis === 'z') targetPos[axis] += delta;
+    else targetRpy[axis] += delta;
 
     const ik = solveIK(targetPos, targetRpy, jointsRef.current, 50, kinematicSpecs);
     if (!ik.converged || ik.positionErrorMm > 20 || ik.nearSingularity) {
@@ -521,26 +731,15 @@ export function App() {
     if (mode !== 'TEACH') handleModeChange('TEACH');
     const curTcp = computeFK(jointsRef.current, kinematicSpecs).tcp;
     cycleCtxRef.current.gripperOpenRatio = 0.0;
-
     const distA = Math.hypot(curTcp.x - stationA.x, curTcp.y - stationA.y, curTcp.z - stationA.z);
     const distB = Math.hypot(curTcp.x - stationB.x, curTcp.y - stationB.y, curTcp.z - stationB.z);
-    const customPos = cycleCtxRef.current.customDropPos;
-    const distCustom = customPos
-      ? Math.hypot(curTcp.x - customPos.x, curTcp.y - customPos.y, curTcp.z - customPos.z)
-      : 999;
-
     const loc = cycleCtxRef.current.payloadLocation;
-    const canAttach =
-      (loc === 'STATION_A' && distA <= 0.25) ||
-      (loc === 'STATION_B' && distB <= 0.25) ||
-      (loc === 'CUSTOM' && distCustom <= 0.25);
-
-    if (canAttach) {
+    if ((loc === 'STATION_A' && distA <= 0.25) || (loc === 'STATION_B' && distB <= 0.25)) {
       cycleCtxRef.current.payloadAttached = true;
       cycleCtxRef.current.payloadLocation = 'TCP';
       showToast('Payload Latched to EOAT');
     } else {
-      showToast('Gripper Closed (No Workpiece Within 250mm)');
+      showToast('Gripper Closed');
     }
   };
 
@@ -548,25 +747,12 @@ export function App() {
     if (eStopActive) return;
     if (mode !== 'TEACH') handleModeChange('TEACH');
     cycleCtxRef.current.gripperOpenRatio = 1.0;
-
     if (cycleCtxRef.current.payloadAttached) {
       const curTcp = computeFK(jointsRef.current, kinematicSpecs).tcp;
-      const distA = Math.hypot(curTcp.x - stationA.x, curTcp.y - stationA.y, curTcp.z - stationA.z);
-      const distB = Math.hypot(curTcp.x - stationB.x, curTcp.y - stationB.y, curTcp.z - stationB.z);
       cycleCtxRef.current.payloadAttached = false;
-      if (distB <= 0.3) {
-        cycleCtxRef.current.payloadLocation = 'STATION_B';
-        showToast('Workpiece Placed on Station B');
-      } else if (distA <= 0.3) {
-        cycleCtxRef.current.payloadLocation = 'STATION_A';
-        showToast('Workpiece Placed on Station A');
-      } else {
-        cycleCtxRef.current.payloadLocation = 'CUSTOM';
-        cycleCtxRef.current.customDropPos = { ...curTcp };
-        showToast('Workpiece Released at Custom Position');
-      }
-    } else {
-      showToast('Gripper Opened');
+      cycleCtxRef.current.payloadLocation = 'CUSTOM';
+      cycleCtxRef.current.customDropPos = { ...curTcp };
+      showToast('Workpiece Released');
     }
   };
 
@@ -574,10 +760,10 @@ export function App() {
     const curTcp = computeFK(jointsRef.current, kinematicSpecs).tcp;
     if (target === 'A') {
       setStationA({ ...curTcp });
-      showToast(`Recorded Pick (Station A): (${curTcp.x.toFixed(2)}, ${curTcp.y.toFixed(2)}, ${curTcp.z.toFixed(2)})`);
+      showToast(`Recorded Pick: (${curTcp.x.toFixed(2)}, ${curTcp.y.toFixed(2)}, ${curTcp.z.toFixed(2)})`);
     } else {
       setStationB({ ...curTcp });
-      showToast(`Recorded Place (Station B): (${curTcp.x.toFixed(2)}, ${curTcp.y.toFixed(2)}, ${curTcp.z.toFixed(2)})`);
+      showToast(`Recorded Place: (${curTcp.x.toFixed(2)}, ${curTcp.y.toFixed(2)}, ${curTcp.z.toFixed(2)})`);
     }
   };
 
@@ -598,28 +784,30 @@ export function App() {
   const handleStep = () => {
     if (mode !== 'AUTO' || eStopActive || collisionDetected) return;
     setIsPlaying(false);
-    if (cycleCtxRef.current.state === 'HOME' && cycleCtxRef.current.elapsedInState === 0) {
-      cycleCtxRef.current = setupStateTransition(
+    if (useCaseId === 'PICK_PLACE_6AX') {
+      if (cycleCtxRef.current.state === 'HOME' && cycleCtxRef.current.elapsedInState === 0) {
+        cycleCtxRef.current = setupStateTransition(
+          cycleCtxRef.current,
+          'APPROACH_PICK',
+          jointsRef.current,
+          speedOverridePct,
+          stationA,
+          stationB,
+          kinematicSpecs
+        );
+      }
+      const res = stepPickPlaceCycle(
         cycleCtxRef.current,
-        'APPROACH_PICK',
+        0.25,
         jointsRef.current,
         speedOverridePct,
         stationA,
         stationB,
         kinematicSpecs
       );
+      cycleCtxRef.current = res.ctx;
+      jointsRef.current = res.joints;
     }
-    const res = stepPickPlaceCycle(
-      cycleCtxRef.current,
-      0.25,
-      jointsRef.current,
-      speedOverridePct,
-      stationA,
-      stationB,
-      kinematicSpecs
-    );
-    cycleCtxRef.current = res.ctx;
-    jointsRef.current = res.joints;
   };
 
   const handleReset = () => {
@@ -630,6 +818,7 @@ export function App() {
     setCollisionDetected(false);
     setCollisionReason(null);
     jointsRef.current = [...HOME_JOINTS];
+    extAxesRef.current = { j7: 2.0, j8: useCaseId === 'ARCH_PAINT_8AX' ? 0.6 : 0, j9: 0 };
     cycleCtxRef.current = createInitialCycleContext();
     setTrailPoints([]);
     setLimitHit(false);
@@ -638,47 +827,19 @@ export function App() {
     setPeakMetrics({ peakJ2TorqueKnm: 0, peakBaseMomentKnm: 0, peakDeflectionMm: 0 });
   };
 
-  const handleExportReport = () => {
-    const passStatus =
-      !collisionDetected && !limitHit && !dynamics.torqueOverload && dynamics.j2ServoDutyCyclePct <= 100;
-    const report = [
-      '# TITAN-1000X Client Pre-Commissioning Validation Report',
-      `Generated: ${new Date().toISOString()}`,
-      '',
-      '## 1. Custom Robot & Environment Specification',
-      `- Total Reach: ${(kinematicSpecs.maxReachM * 1000).toFixed(0)} mm (d1=${(kinematicSpecs.d1 * 1000).toFixed(0)}, a1=${(kinematicSpecs.a1 * 1000).toFixed(0)}, a2=${(kinematicSpecs.a2 * 1000).toFixed(0)}, d4=${(kinematicSpecs.d4 * 1000).toFixed(0)}, d6=${(kinematicSpecs.d6 * 1000).toFixed(0)})`,
-      `- Payload Mass: ${formatMassDisplay(customPayloadKg, massUnit)} (${customPayloadKg.toFixed(1)} kg)`,
-      `- CoG Offset: Radial ${cogOffsetMm} mm / Axial ${axialCogOffsetMm} mm`,
-      `- Gravity Field: ${gravityG.toFixed(2)}g (${(gravityG * 9.81).toFixed(2)} m/s²)`,
-      `- End-of-Arm Tooling: ${EOAT_LABELS[eoatType]}`,
-      `- Station A (Pick): (${stationA.x.toFixed(2)}, ${stationA.y.toFixed(2)}, ${stationA.z.toFixed(2)}) m`,
-      `- Station B (Place): (${stationB.x.toFixed(2)}, ${stationB.y.toFixed(2)}, ${stationB.z.toFixed(2)}) m`,
-      '',
-      '## 2. ROI & Throughput Proof',
-      `- Speed Override: ${speedOverridePct}%`,
-      `- Estimated Single-Cycle Time: ${estimatedCycleSec.toFixed(2)} s`,
-      `- Projected Throughput: ${estimatedJph} JPH`,
-      '',
-      '## 3. Structural, Dynamics & Civil Sign-Off',
-      `- Max J2 Motor Torque Rating: ${maxJ2TorqueKnm} kNm`,
-      `- Peak Net J2 Servo Torque: ${peakMetrics.peakJ2TorqueKnm.toFixed(2)} kNm`,
-      `- Max Base Overturning Moment (M_tilt): ${peakMetrics.peakBaseMomentKnm.toFixed(2)} kNm`,
-      `- Vertical Foundation Force (F_z): ${dynamics.foundationVerticalForceKn.toFixed(2)} kN`,
-      `- Hydropneumatic Counterbalance: ${counterbalanceActive ? 'ACTIVE' : 'BYPASSED'}`,
-      `- Elastostatic Deflection Comp: ${deflectionCompEnabled ? 'ON' : 'OFF'} (Max Sag: ${peakMetrics.peakDeflectionMm.toFixed(2)} mm)`,
-      '',
-      '## 4. EHS Safety Sign-Off',
-      `- Category-1 E-Stop Stopping Drift: ${eStopDriftMm.toFixed(2)} mm`,
-      `- Validation Result: ${passStatus ? 'PASS (NOMINAL)' : `FAIL (${collisionReason || 'TORQUE OVERLOAD / LIMIT'})`}`,
-    ].join('\n');
-
-    const blob = new Blob([report], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `TITAN-1000X-Validation-Report-${Date.now()}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportPdf = () => {
+    exportEngineeringPdf(requirements, useCaseId, bomItems, {
+      peakJ2TorqueKnm: peakMetrics.peakJ2TorqueKnm,
+      peakBaseMomentKnm: peakMetrics.peakBaseMomentKnm,
+      foundationFzKn: dynamics.foundationVerticalForceKn,
+      estimatedCycleSec,
+      estimatedJph,
+      eStopDriftMm,
+      areaCoatedM2,
+      filmUniformityPct,
+      roomCollision,
+    });
+    showToast('Exported Engineering Spec & BOM PDF');
   };
 
   return (
@@ -686,10 +847,10 @@ export function App() {
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: [8.2, 5.6, 6.8], fov: 44, near: 0.1, far: 100 }}
+        camera={{ position: [8.6, 5.8, 7.2], fov: 44, near: 0.1, far: 100 }}
       >
         <color attach="background" args={['#F4F6F9']} />
-        <fog attach="fog" args={['#F4F6F9', 18, 42]} />
+        <fog attach="fog" args={['#F4F6F9', 20, 48]} />
 
         <ambientLight intensity={0.65} />
         <hemisphereLight args={['#FFFFFF', '#CBD5E1', 0.6]} />
@@ -700,19 +861,28 @@ export function App() {
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
           shadow-camera-near={1}
-          shadow-camera-far={34}
-          shadow-camera-left={-9}
-          shadow-camera-right={9}
-          shadow-camera-top={9}
-          shadow-camera-bottom={-9}
+          shadow-camera-far={36}
+          shadow-camera-left={-10}
+          shadow-camera-right={10}
+          shadow-camera-top={10}
+          shadow-camera-bottom={-10}
           shadow-bias={-0.0004}
         />
         <directionalLight position={[-7, 6, -6]} intensity={0.45} color="#E0F2FE" />
 
         <group rotation={[-Math.PI / 2, 0, 0]}>
           <RobotScene
+            useCaseId={useCaseId}
             specs={kinematicSpecs}
             jointsDeg={jointsDeg}
+            extAxes={extAxes}
+            roomLengthMm={requirements.roomLengthMm}
+            roomWidthMm={requirements.roomWidthMm}
+            ceilingHeightMm={requirements.ceilingHeightMm}
+            roomCollision={roomCollision}
+            paintCanvasRef={paintCanvasRef}
+            paintTextureVersion={paintTextureVersion}
+            sprayActive={sprayActive}
             gripperOpenRatio={cycleCtx.gripperOpenRatio}
             payloadAttached={cycleCtx.payloadAttached}
             payloadLocation={cycleCtx.payloadLocation}
@@ -738,6 +908,8 @@ export function App() {
         </group>
 
         <SceneController
+          useCaseId={useCaseId}
+          requirements={requirements}
           mode={mode}
           isPlaying={isPlaying}
           eStopActive={eStopActive}
@@ -745,10 +917,6 @@ export function App() {
           manualJogSpeedPct={manualJogSpeedPct}
           activeJogRef={activeJogRef}
           kinematicSpecs={kinematicSpecs}
-          customPayloadKg={customPayloadKg}
-          cogOffsetMm={cogOffsetMm}
-          axialCogOffsetMm={axialCogOffsetMm}
-          gravityG={gravityG}
           maxJ2TorqueKnm={maxJ2TorqueKnm}
           stationA={stationA}
           stationB={stationB}
@@ -757,13 +925,25 @@ export function App() {
           cameraPreset={cameraPreset}
           gizmoDragging={gizmoDragging}
           jointsRef={jointsRef}
+          extAxesRef={extAxesRef}
           cycleCtxRef={cycleCtxRef}
+          paintCanvasRef={paintCanvasRef}
+          paintedCellsRef={paintedCellsRef}
+          onPaintTick={handlePaintTick}
           onReachLimitToast={showToast}
           onFrameSync={handleFrameSync}
         />
       </Canvas>
 
       <ClientStudioHUD
+        useCaseId={useCaseId}
+        onUseCaseChange={handleUseCaseChange}
+        requirements={requirements}
+        onUpdateRequirements={(patch) => setRequirements((r) => ({ ...r, ...patch }))}
+        bomItems={bomItems}
+        onExportPdf={handleExportPdf}
+        areaCoatedM2={areaCoatedM2}
+        filmUniformityPct={filmUniformityPct}
         mode={mode}
         onModeChange={handleModeChange}
         isPlaying={isPlaying}
@@ -783,13 +963,16 @@ export function App() {
           activeJogRef.current = cmd;
         }}
         onDiscreteJointStep={handleDiscreteJointStep}
+        onDiscreteExtStep={handleDiscreteExtStep}
         onDiscreteCartesianStep={handleDiscreteCartesianStep}
         onManualGrip={handleManualGrip}
         onManualRelease={handleManualRelease}
         onRecordWaypoint={handleRecordWaypoint}
         pendantToast={pendantToast}
         jointsDeg={jointsDeg}
+        extAxes={extAxes}
         fk={fk}
+        worldTcp={worldTcp}
         dynamics={dynamics}
         tcpSpeedMps={tcpSpeedMps}
         cycleState={cycleCtx.state}
@@ -801,25 +984,15 @@ export function App() {
         limitHit={limitHit}
         collisionDetected={collisionDetected}
         collisionReason={collisionReason}
+        roomCollision={roomCollision}
+        roomCollisionReason={roomCollisionReason}
         kinematicSpecs={kinematicSpecs}
-        onApplyKinematicSpecs={(newSpecs) => {
-          setKinematicSpecs(newSpecs);
-          showToast(`Digital Twin Rebuilt: ${(newSpecs.maxReachM * 1000).toFixed(0)} mm Reach`);
-        }}
         massUnit={massUnit}
         onMassUnitChange={setMassUnit}
-        gravityG={gravityG}
-        onGravityGChange={setGravityG}
         maxJ2TorqueKnm={maxJ2TorqueKnm}
         onMaxJ2TorqueChange={setMaxJ2TorqueKnm}
         payloadPresetId={payloadPresetId}
         onSelectPreset={handleSelectPreset}
-        customPayloadKg={customPayloadKg}
-        onCustomPayloadChange={setCustomPayloadKg}
-        cogOffsetMm={cogOffsetMm}
-        onCogOffsetChange={setCogOffsetMm}
-        axialCogOffsetMm={axialCogOffsetMm}
-        onAxialCogOffsetChange={setAxialCogOffsetMm}
         eoatType={eoatType}
         onEoatTypeChange={setEoatType}
         stationA={stationA}
@@ -842,7 +1015,6 @@ export function App() {
         onToggleCounterbalance={() => setCounterbalanceActive((v) => !v)}
         presentationMode={presentationMode}
         onTogglePresentationMode={() => setPresentationMode((v) => !v)}
-        onExportReport={handleExportReport}
         peakMetrics={peakMetrics}
         oscilloscopeData={oscilloscopeData}
       />

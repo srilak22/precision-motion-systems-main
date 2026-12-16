@@ -6,6 +6,12 @@
 
 export type JointAnglesDeg = [number, number, number, number, number, number];
 
+export interface ExternalAxes {
+  j7: number; // Linear track travel (meters)
+  j8: number; // Lift mast (meters) or Door/Tilt (deg)
+  j9: number; // Positioner rotation (deg)
+}
+
 export interface JointSpec {
   name: string;
   label: string;
