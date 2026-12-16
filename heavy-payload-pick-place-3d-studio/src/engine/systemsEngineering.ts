@@ -273,7 +273,7 @@ export interface BomLineItem {
   component: string;
   specification: string;
   qty: number;
-  unitPriceUsd: number;
+  unitPriceInr: number;
 }
 
 export function generateBOM(
@@ -287,7 +287,7 @@ export function generateBOM(
       component: useCaseId === 'PICK_PLACE_6AX' ? 'Ribbed Ductile Cast-Iron Pedestal + 24×M24 Anchor Kit' : 'Precision Machined Turret Pedestal',
       specification: `d1=${req.d1Mm}mm, C30/37 Anchor Flange, ${req.ingressRating}`,
       qty: 1,
-      unitPriceUsd: useCaseId === 'PICK_PLACE_6AX' ? 14500 : 8200,
+      unitPriceInr: useCaseId === 'PICK_PLACE_6AX' ? 1220000 : 690000,
     },
     {
       itemNo: 'BOM-02',
@@ -295,7 +295,7 @@ export function generateBOM(
       component: 'Articulated 6-Axis Manipulator Casting & Dress Pack',
       specification: `a2=${req.a2Mm}mm, d4=${req.d4Mm}mm, d6=${req.d6Mm}mm, ±${req.repeatabilityMm}mm`,
       qty: 1,
-      unitPriceUsd: useCaseId === 'PICK_PLACE_6AX' ? 98000 : 54000,
+      unitPriceInr: useCaseId === 'PICK_PLACE_6AX' ? 8250000 : 4540000,
     },
     {
       itemNo: 'BOM-03',
@@ -303,7 +303,7 @@ export function generateBOM(
       component: 'High-Torque AC Servo Motors & Nabtesco RV Reducers',
       specification: `J1–J6 Closed-Loop Absolute Encoders (${req.supplyVoltage})`,
       qty: 6,
-      unitPriceUsd: useCaseId === 'PICK_PLACE_6AX' ? 6800 : 3900,
+      unitPriceInr: useCaseId === 'PICK_PLACE_6AX' ? 570000 : 328000,
     },
   ];
 
@@ -314,7 +314,7 @@ export function generateBOM(
       component: 'Closed-Loop Hydropneumatic Counterbalance + N2 Accumulator',
       specification: `145 bar N2 Charge (~44.0 kNm static torque relief)`,
       qty: 1,
-      unitPriceUsd: 11500,
+      unitPriceInr: 965000,
     });
   }
 
@@ -325,7 +325,7 @@ export function generateBOM(
       component: useCaseId === 'AUTO_PAINT_8AX' ? 'Elevated Side-Rail Linear Track (J7)' : 'Heavy-Duty Floor Linear Track (J7)',
       specification: `${req.j7TravelMm}mm Travel, Helical Rack & Pinion, Servo Driven`,
       qty: 1,
-      unitPriceUsd: 26500,
+      unitPriceInr: 2225000,
     });
   }
 
@@ -336,7 +336,7 @@ export function generateBOM(
       component: 'Vertical Telescopic Ball-Screw Lift Mast (J8)',
       specification: `${req.j8TravelMm}mm Z-Lift Travel, Dual Linear Guideways`,
       qty: 1,
-      unitPriceUsd: 16200,
+      unitPriceInr: 1360000,
     });
   } else if (useCaseId === 'AUTO_PAINT_8AX') {
     items.push({
@@ -345,7 +345,7 @@ export function generateBOM(
       component: 'Synchronized ATEX Door & Hood Opener Arm (J8)',
       specification: `0–90° Pneumatic/Servo Actuation, Zone 1 Certified`,
       qty: 1,
-      unitPriceUsd: 14800,
+      unitPriceInr: 1245000,
     });
   } else if (useCaseId === 'STRUCT_FAB_9AX') {
     items.push({
@@ -354,7 +354,7 @@ export function generateBOM(
       component: '2-DOF Tilt/Rotate Heavy Workpiece Positioner (J8/J9)',
       specification: `±90° Tilt (J8), ±360° Rotate (J9), 1,500 kg Fixture Capacity`,
       qty: 1,
-      unitPriceUsd: 34000,
+      unitPriceInr: 2850000,
     });
   }
 
@@ -370,7 +370,7 @@ export function generateBOM(
           : 'Hollow-Wrist Rotary Bell / Airless Spray Atomizer',
       specification: `${req.payloadKg} kg Rated Payload, ${req.utilityMedium}`,
       qty: 1,
-      unitPriceUsd: useCaseId === 'PICK_PLACE_6AX' ? 18500 : 12400,
+      unitPriceInr: useCaseId === 'PICK_PLACE_6AX' ? 1550000 : 1040000,
     },
     {
       itemNo: 'BOM-08',
@@ -378,7 +378,7 @@ export function generateBOM(
       component: 'Safety PLC + Dual-Channel Light Curtains & Perimeter Fence',
       specification: `${req.safetyStandard}, ${req.eStopTimeMs}ms Cat-1 E-Stop, ${req.safetyFenceClearanceMm}mm Cell`,
       qty: 1,
-      unitPriceUsd: 19800,
+      unitPriceInr: 1660000,
     }
   );
 
@@ -476,8 +476,8 @@ export function exportEngineeringPdf(
   doc.text('ITEM', 16, y);
   doc.text('COMPONENT', 34, y);
   doc.text('SPECIFICATION', 108, y);
-  doc.text('QTY', 166, y);
-  doc.text('EST. USD', 178, y);
+  doc.text('QTY', 160, y);
+  doc.text('EST. INR', 173, y);
   y += 4.5;
   doc.setDrawColor(203, 213, 225);
   doc.line(14, y - 2.5, 196, y - 2.5);
@@ -489,13 +489,13 @@ export function exportEngineeringPdf(
       doc.addPage();
       y = 18;
     }
-    const lineTotal = b.qty * b.unitPriceUsd;
+    const lineTotal = b.qty * b.unitPriceInr;
     totalCost += lineTotal;
     doc.text(b.itemNo, 16, y);
     doc.text(b.component.slice(0, 42), 34, y);
-    doc.text(b.specification.slice(0, 36), 108, y);
-    doc.text(String(b.qty), 168, y);
-    doc.text(`$${lineTotal.toLocaleString()}`, 178, y);
+    doc.text(b.specification.slice(0, 32), 108, y);
+    doc.text(String(b.qty), 162, y);
+    doc.text(`Rs.${lineTotal.toLocaleString('en-IN')}`, 173, y);
     y += 5;
   });
 
@@ -503,7 +503,7 @@ export function exportEngineeringPdf(
   doc.line(14, y - 3, 196, y - 3);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
-  doc.text(`TOTAL ESTIMATED CAPEX (EX-WORKS): $${totalCost.toLocaleString()} USD`, 112, y + 2);
+  doc.text(`TOTAL ESTIMATED CAPEX (EX-WORKS): INR ${totalCost.toLocaleString('en-IN')}`, 96, y + 2);
 
   doc.save(`TITAN-${useCaseId}-Engineering-BOM.pdf`);
 }

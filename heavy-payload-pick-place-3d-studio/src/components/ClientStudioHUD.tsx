@@ -325,7 +325,7 @@ export const ClientStudioHUD: React.FC<ClientStudioHUDProps> = ({
   const displayMassValue = Number(
     kgToDisplayUnit(requirements.payloadKg, massUnit).toFixed(massUnit === 'ton' ? 2 : 0)
   );
-  const totalBomUsd = bomItems.reduce((acc, b) => acc + b.qty * b.unitPriceUsd, 0);
+  const totalBomInr = bomItems.reduce((acc, b) => acc + b.qty * b.unitPriceInr, 0);
   const activePreset = USE_CASE_PRESETS[useCaseId];
   const anyAlert = collisionDetected || roomCollision || dynamics.torqueOverload;
 
@@ -1047,7 +1047,7 @@ export const ClientStudioHUD: React.FC<ClientStudioHUDProps> = ({
                             {item.itemNo} · {item.category}
                           </span>
                           <span className="font-mono-tech text-[#0F172A]">
-                            ${(item.qty * item.unitPriceUsd).toLocaleString()}
+                            ₹{(item.qty * item.unitPriceInr).toLocaleString('en-IN')}
                           </span>
                         </div>
                         <div className="font-semibold text-[11px] text-[#0F172A]">{item.component}</div>
@@ -1060,7 +1060,7 @@ export const ClientStudioHUD: React.FC<ClientStudioHUDProps> = ({
                   <div className="rounded-lg bg-slate-900 text-white p-2.5 flex justify-between items-center font-mono-tech">
                     <span className="text-[10px] font-semibold">TOTAL EST. CAPEX</span>
                     <span className="text-sm font-bold text-emerald-400">
-                      ${totalBomUsd.toLocaleString()} USD
+                      ₹{totalBomInr.toLocaleString('en-IN')}
                     </span>
                   </div>
                 </>
