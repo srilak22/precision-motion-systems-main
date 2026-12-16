@@ -337,13 +337,13 @@ export const ClientStudioHUD: React.FC<ClientStudioHUDProps> = ({
       <div className="pointer-events-auto hud-glass flex flex-col gap-1.5 rounded-xl px-3 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EA580C] text-white font-bold shadow-sm">
-              T1K
+            <div className="flex h-8 px-2 items-center justify-center rounded-lg bg-[#EA580C] text-white font-bold text-xs tracking-wider shadow-sm">
+              INDUS
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold tracking-tight text-[#0F172A] text-sm">
-                  SYSTEMS ENGINEERING 3D STUDIO
+                  INDUS ROBOTICS · SYSTEMS ENGINEERING 3D STUDIO
                 </span>
                 <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-mono-tech font-bold text-slate-700 border border-slate-200">
                   {activePreset.badge}

@@ -42,7 +42,7 @@ export const DEFAULT_KINEMATIC_SPECS: KinematicSpecs = {
 };
 
 export const ROBOT_SPECS = {
-  model: 'TITAN-1000X-5000',
+  model: 'INDUS-1000X-5350',
   ...DEFAULT_KINEMATIC_SPECS,
   payloadCapacityKg: 1000,
   joints: [

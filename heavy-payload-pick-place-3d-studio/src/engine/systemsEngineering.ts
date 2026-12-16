@@ -419,7 +419,7 @@ export function exportEngineeringPdf(
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(14);
   doc.setFont('helvetica', 'bold');
-  doc.text('TITAN SYSTEMS ENGINEERING & BOM SPECIFICATION', 14, 12);
+  doc.text('INDUS ROBOTICS · SYSTEMS ENGINEERING & BOM SPECIFICATION', 14, 12);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
   doc.text(`${preset.fullTitle}  |  Generated: ${new Date().toISOString().slice(0, 19)}Z`, 14, 19);
@@ -523,5 +523,5 @@ export function exportEngineeringPdf(
   addRow('Electrical & Utility:', `${req.supplyVoltage} | ${req.peakKva} kVA Peak / ${req.continuousKw} kW Cont. | ${req.utilityMedium}`);
   addRow('Safety & Sign-Off:', `${req.safetyStandard} | SS1 Cat-1 E-Stop (${req.eStopTimeMs} ms) | Drift <= ${req.maxDriftLimitMm} mm`);
 
-  doc.save(`TITAN-${useCaseId}-Engineering-BOM.pdf`);
+  doc.save(`INDUS-${useCaseId}-Engineering-BOM.pdf`);
 }
