@@ -379,6 +379,14 @@ export function generateBOM(
       specification: `${req.safetyStandard}, ${req.eStopTimeMs}ms Cat-1 E-Stop, ${req.safetyFenceClearanceMm}mm Cell`,
       qty: 1,
       unitPriceInr: 1660000,
+    },
+    {
+      itemNo: 'BOM-09',
+      category: 'Design Dossier',
+      component: 'Systems Engineering Design Document & Validation Pack',
+      specification: `7-Layer RTM, Kinematics/FEA, 24×M24 Civil Dwg, E-Plan, PLe/SIL-3 FMEA`,
+      qty: 1,
+      unitPriceInr: 385000,
     }
   );
 
@@ -504,6 +512,16 @@ export function exportEngineeringPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.text(`TOTAL ESTIMATED CAPEX (EX-WORKS): INR ${totalCost.toLocaleString('en-IN')}`, 96, y + 2);
+
+  y += 10;
+  addSectionTitle('4. SYSTEMS ENGINEERING DESIGN DOCUMENT');
+  addRow('Architecture & Chain:', `${req.axisCount}-DOF Articulated Manipulator (${req.d1Mm}/${req.a1Mm}/${req.a2Mm}/${req.d4Mm}/${req.d6Mm} mm)`);
+  addRow('Reach & Envelope:', `Horiz. ${req.a1Mm + req.a2Mm + req.d4Mm + req.d6Mm} mm | Vert. ${req.d1Mm + req.a2Mm + req.d4Mm + req.d6Mm} mm | Room ${req.roomLengthMm}×${req.roomWidthMm}×${req.ceilingHeightMm} mm`);
+  addRow('Dynamics & Relief:', `tau_static = sum(m*g*r); 145 bar N2 Counterbalance (44.0 kNm static relief)`);
+  addRow('Elastostatic Comp:', `Real-time TCP sag compensation <= 0.20 mm; Repeatability ±${req.repeatabilityMm} mm`);
+  addRow('Civil & Anchor Spec:', `C30/37 Reinforced Pad (3.5m×3.5m×0.8m) | 24×M24 Grade 8.8 Chemical Anchors`);
+  addRow('Electrical & Utility:', `${req.supplyVoltage} | ${req.peakKva} kVA Peak / ${req.continuousKw} kW Cont. | ${req.utilityMedium}`);
+  addRow('Safety & Sign-Off:', `${req.safetyStandard} | SS1 Cat-1 E-Stop (${req.eStopTimeMs} ms) | Drift <= ${req.maxDriftLimitMm} mm`);
 
   doc.save(`TITAN-${useCaseId}-Engineering-BOM.pdf`);
 }

@@ -1063,6 +1063,38 @@ export const ClientStudioHUD: React.FC<ClientStudioHUDProps> = ({
                       ₹{totalBomInr.toLocaleString('en-IN')}
                     </span>
                   </div>
+
+                  {/* Systems Engineering Design Document Summary */}
+                  <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-2.5 space-y-1.5 text-[10px]">
+                    <div className="flex items-center justify-between font-bold text-indigo-900">
+                      <span>SYSTEMS ENGINEERING DESIGN DOC</span>
+                      <span className="font-mono-tech text-[9px] rounded bg-indigo-100 px-1.5 py-0.5">
+                        REV 1.0
+                      </span>
+                    </div>
+                    <div className="space-y-1 font-mono-tech text-slate-700">
+                      <div>
+                        <strong className="text-slate-900">1. Kinematic Chain:</strong>{' '}
+                        {requirements.axisCount}-Axis · d1={requirements.d1Mm}, a1={requirements.a1Mm}, a2={requirements.a2Mm}, d4={requirements.d4Mm}, d6={requirements.d6Mm} mm
+                      </div>
+                      <div>
+                        <strong className="text-slate-900">2. Structural & Relief:</strong>{' '}
+                        {requirements.payloadKg} kg @ {requirements.gravityG.toFixed(2)}g · 145 bar N2 Counterbalance (44 kNm)
+                      </div>
+                      <div>
+                        <strong className="text-slate-900">3. Civil Foundation:</strong>{' '}
+                        C30/37 Pad (3.5×3.5×0.8 m) · 24×M24 Anchors · M_tilt {peakMetrics.peakBaseMomentKnm.toFixed(1)} kNm
+                      </div>
+                      <div>
+                        <strong className="text-slate-900">4. Power & Safety:</strong>{' '}
+                        {requirements.supplyVoltage} ({requirements.peakKva} kVA) · {requirements.safetyStandard} ({requirements.eStopTimeMs}ms SS1)
+                      </div>
+                      <div>
+                        <strong className="text-slate-900">5. Deliverables:</strong>{' '}
+                        7-Layer RTM, Kinematics/FEA Dossier, E-Plan Schematics & PLe Safety Sign-Off
+                      </div>
+                    </div>
+                  </div>
                 </>
               )}
 
