@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ArrowRight, FileText } from 'lucide-react';
+import { ArrowRight, ClipboardList, FileText } from 'lucide-react';
 import { USE_CASE_REGISTRY, UseCaseSpec } from './data/useCaseRegistry';
 import { MassUnit } from './engine/workcellConfig';
 import { exportFourStagePdf } from './engine/pdfExporter';
@@ -7,18 +7,19 @@ import { Stage1Requirements } from './components/Stage1Requirements';
 import { Stage2Architecture } from './components/Stage2Architecture';
 import { Stage3TradeOff } from './components/Stage3TradeOff';
 import { Stage4Verification } from './components/Stage4Verification';
+import { EbomBoqModal } from './components/EbomBoqModal';
 
 type EngineeringStage = 1 | 2 | 3 | 4;
 
 export function App() {
   const [selectedUseCase, setSelectedUseCase] = useState<UseCaseSpec>(USE_CASE_REGISTRY[2]);
   const [activeStage, setActiveStage] = useState<EngineeringStage>(1);
+  const [ebomModalOpen, setEbomModalOpen] = useState(false);
 
   const [roomDimsMm, setRoomDimsMm] = useState(selectedUseCase.roomDimsMm);
   const [payloadKg, setPayloadKg] = useState(selectedUseCase.payloadKg.default);
   const [massUnit, setMassUnit] = useState<MassUnit>('kg');
   const [gravityG, setGravityG] = useState(1.0);
-  const [budgetCapInr, setBudgetCapInr] = useState(15000000);
 
   const verificationRef = useRef({
     peakJ2TorqueKnm: 0,
@@ -35,8 +36,6 @@ export function App() {
     setPayloadKg(uc.payloadKg.default);
     setMassUnit(uc.payloadKg.default >= 1000 ? 'ton' : 'kg');
     setGravityG(1.0);
-    const bomTotal = uc.bomItems.reduce((s, b) => s + b.qty * b.unitPriceInr, 0);
-    setBudgetCapInr(Math.round(bomTotal * 1.15));
   };
 
   const handleTelemetrySync = useCallback(
@@ -66,7 +65,6 @@ export function App() {
       roomDimsMm,
       payloadKg,
       gravityG,
-      budgetCapInr,
       verificationRef.current
     );
   };
@@ -91,7 +89,6 @@ export function App() {
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F8FAFC] text-[#0F172A]">
       {/* UNIFIED SINGLE-ROW TOP NAVIGATION BAR (HEIGHT: 56px) */}
       <header className="bg-white border-b border-slate-200 px-5 h-14 flex items-center justify-between gap-4 shrink-0 z-30">
-        {/* Left: Compact Logo + Title */}
         <div className="flex items-center gap-2.5 shrink-0">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EA580C] text-white font-bold text-xs tracking-wider">
             IN
@@ -101,7 +98,6 @@ export function App() {
           </span>
         </div>
 
-        {/* Center: Sleek Segmented Pill Stepper */}
         <nav className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200">
           {tabs.map((t) => {
             const active = activeStage === t.id;
@@ -125,8 +121,14 @@ export function App() {
           })}
         </nav>
 
-        {/* Right: Secondary PDF + Primary Next CTA */}
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setEbomModalOpen(true)}
+            className="h-9 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition"
+          >
+            <ClipboardList size={14} className="text-orange-600" />
+            <span>EBOM & Site BOQ</span>
+          </button>
           <button
             onClick={handleExportPdf}
             className="h-9 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition"
@@ -146,7 +148,6 @@ export function App() {
         </div>
       </header>
 
-      {/* ACTIVE STAGE BODY */}
       <main className="flex-1 min-h-0 overflow-hidden relative">
         {activeStage === 1 && (
           <Stage1Requirements
@@ -160,8 +161,6 @@ export function App() {
             onMassUnitChange={setMassUnit}
             gravityG={gravityG}
             onGravityGChange={setGravityG}
-            budgetCapInr={budgetCapInr}
-            onBudgetCapChange={setBudgetCapInr}
           />
         )}
         {activeStage === 2 && (
@@ -186,6 +185,15 @@ export function App() {
           />
         )}
       </main>
+
+      <EbomBoqModal
+        isOpen={ebomModalOpen}
+        onClose={() => setEbomModalOpen(false)}
+        selectedUseCase={selectedUseCase}
+        roomDimsMm={roomDimsMm}
+        payloadKg={payloadKg}
+        onExportPdf={handleExportPdf}
+      />
     </div>
   );
 }

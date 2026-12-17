@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Search, ShieldCheck } from 'lucide-react';
+import { Search, ShieldCheck } from 'lucide-react';
 import {
   INDUSTRY_SECTORS,
   IndustrySector,
@@ -20,8 +20,6 @@ interface Stage1RequirementsProps {
   onMassUnitChange: (u: MassUnit) => void;
   gravityG: number;
   onGravityGChange: (g: number) => void;
-  budgetCapInr: number;
-  onBudgetCapChange: (inr: number) => void;
 }
 
 const ARCHETYPE_BADGE_STYLES: Record<RobotArchetype, string> = {
@@ -57,8 +55,6 @@ export const Stage1Requirements: React.FC<Stage1RequirementsProps> = ({
   onMassUnitChange,
   gravityG,
   onGravityGChange,
-  budgetCapInr,
-  onBudgetCapChange,
 }) => {
   const [filter, setFilter] = useState<'All' | IndustrySector>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -87,12 +83,20 @@ export const Stage1Requirements: React.FC<Stage1RequirementsProps> = ({
   }, [filter, filteredList]);
 
   const payloadRatio = (payloadKg / Math.max(1, selectedUseCase.selfWeightKg)).toFixed(2);
-  const totalBomInr = selectedUseCase.bomItems.reduce(
-    (s, b) => s + b.qty * b.unitPriceInr,
-    0
-  );
-  const withinBudget = totalBomInr <= budgetCapInr;
-  const budgetUtilPct = Math.min(100, Math.round((totalBomInr / Math.max(1, budgetCapInr)) * 100));
+  const eoatMassKg = Number(Math.max(1.2, Math.min(150, payloadKg * 0.15)).toFixed(1));
+  const totalFlangeLoadKg = Number((payloadKg + eoatMassKg).toFixed(1));
+  const reachM =
+    (selectedUseCase.linkSpecsMm.a1 +
+      selectedUseCase.linkSpecsMm.a2 +
+      selectedUseCase.linkSpecsMm.d4 +
+      selectedUseCase.linkSpecsMm.d6) /
+      1000 || 1.2;
+  const estBaseMomentKnm = (
+    ((totalFlangeLoadKg * reachM * 0.85 + selectedUseCase.selfWeightKg * 0.35) *
+      gravityG *
+      9.81) /
+    1000
+  ).toFixed(1);
   const displayMass = Number(
     kgToDisplayUnit(payloadKg, massUnit).toFixed(massUnit === 'ton' ? 2 : 1)
   );
@@ -405,57 +409,49 @@ export const Stage1Requirements: React.FC<Stage1RequirementsProps> = ({
             </div>
           </div>
 
-          {/* 5. Budget & BOQ Readiness Footer Card */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap md:flex-nowrap items-center justify-between gap-6">
-            <div className="shrink-0">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                Target Budget Cap (INR)
-              </div>
-              <input
-                type="number"
-                step={500000}
-                value={budgetCapInr}
-                onChange={(e) =>
-                  onBudgetCapChange(Math.max(50000, Number(e.target.value) || 1000000))
-                }
-                className="w-40 h-9 rounded-lg border border-slate-200 bg-slate-50/60 px-2.5 font-mono-tech text-xs font-bold text-slate-900 tabular-nums focus:bg-white focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15 outline-none"
-              />
-            </div>
-
-            <div className="flex-1 min-w-[160px] space-y-1.5">
-              <div className="flex justify-between text-[11px] font-mono-tech text-slate-600 tabular-nums">
-                <span>BOQ / Cap Utilization</span>
-                <span className="font-bold text-slate-800">{budgetUtilPct}%</span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden border border-slate-200/70">
-                <div
-                  className={`h-full transition-all duration-300 ${
-                    withinBudget ? 'bg-emerald-500' : 'bg-red-500'
-                  }`}
-                  style={{ width: `${budgetUtilPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="text-right">
-                <div className="text-[10px] font-semibold uppercase text-slate-500">
-                  Est. BOQ
-                </div>
-                <div className="font-mono-tech text-base font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                  ₹{totalBomInr.toLocaleString('en-IN')}
-                </div>
-              </div>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-mono-tech font-bold border whitespace-nowrap ${
-                  withinBudget
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-red-50 text-red-700 border-red-200'
-                }`}
-              >
-                {withinBudget ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
-                {withinBudget ? 'WITHIN BUDGET' : 'OVER BUDGET'}
+          {/* 5. System Mass & Compliance Readiness Summary */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-slate-600">
+                System Mass & Compliance Readiness Summary
               </span>
+              <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-mono-tech font-bold text-emerald-700">
+                UNPRICED ENGINEERING BASELINE
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+              <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-2.5">
+                <div className="text-[9.5px] font-semibold uppercase text-slate-500">
+                  Manipulator Dry Mass
+                </div>
+                <div className="mt-0.5 font-mono-tech text-sm font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                  {selectedUseCase.selfWeightKg.toLocaleString()} kg
+                </div>
+              </div>
+              <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-2.5">
+                <div className="text-[9.5px] font-semibold uppercase text-slate-500">
+                  Payload + EOAT
+                </div>
+                <div className="mt-0.5 font-mono-tech text-sm font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                  {totalFlangeLoadKg.toLocaleString()} kg
+                </div>
+              </div>
+              <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-2.5">
+                <div className="text-[9.5px] font-semibold uppercase text-slate-500">
+                  Base Moment (M_tilt)
+                </div>
+                <div className="mt-0.5 font-mono-tech text-sm font-bold text-orange-600 tabular-nums whitespace-nowrap">
+                  {estBaseMomentKnm} kNm
+                </div>
+              </div>
+              <div className="rounded-lg bg-emerald-50/60 border border-emerald-200 p-2.5">
+                <div className="text-[9.5px] font-semibold uppercase text-emerald-700">
+                  Safety Standard
+                </div>
+                <div className="mt-0.5 font-mono-tech text-[11px] font-bold text-emerald-900 truncate">
+                  {selectedUseCase.safetyStandard}
+                </div>
+              </div>
             </div>
           </div>
         </div>
