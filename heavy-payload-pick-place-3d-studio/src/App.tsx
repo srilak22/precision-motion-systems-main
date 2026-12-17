@@ -109,8 +109,8 @@ export function App() {
                 onClick={() => setActiveStage(t.id)}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   active
-                    ? 'bg-white text-[#EA580C] shadow-sm border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
                 <Icon size={13} />
