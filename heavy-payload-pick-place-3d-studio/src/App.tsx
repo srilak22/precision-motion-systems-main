@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { FileText, Layers, Cpu, GitCompare, Box } from 'lucide-react';
+import { ArrowRight, FileText } from 'lucide-react';
 import { USE_CASE_REGISTRY, UseCaseSpec } from './data/useCaseRegistry';
 import { MassUnit } from './engine/workcellConfig';
 import { exportFourStagePdf } from './engine/pdfExporter';
@@ -11,11 +11,9 @@ import { Stage4Verification } from './components/Stage4Verification';
 type EngineeringStage = 1 | 2 | 3 | 4;
 
 export function App() {
-  // Default to Heavy 1,000 kg Engine/Battery Pick & Place (index 2)
   const [selectedUseCase, setSelectedUseCase] = useState<UseCaseSpec>(USE_CASE_REGISTRY[2]);
   const [activeStage, setActiveStage] = useState<EngineeringStage>(1);
 
-  // Editable Stage 1 Requirements State
   const [roomDimsMm, setRoomDimsMm] = useState(selectedUseCase.roomDimsMm);
   const [payloadKg, setPayloadKg] = useState(selectedUseCase.payloadKg.default);
   const [massUnit, setMassUnit] = useState<MassUnit>('kg');
@@ -73,65 +71,83 @@ export function App() {
     );
   };
 
-  const tabs: { id: EngineeringStage; label: string; icon: typeof Layers }[] = [
-    { id: 1, label: '1. Requirements & Problem', icon: Layers },
-    { id: 2, label: '2. Power & Bus Architecture', icon: Cpu },
-    { id: 3, label: '3. Concept & Trade-Offs', icon: GitCompare },
-    { id: 4, label: '4. 3D Verification & Faults', icon: Box },
+  const tabs: { id: EngineeringStage; label: string }[] = [
+    { id: 1, label: '1. Requirements' },
+    { id: 2, label: '2. Architecture' },
+    { id: 3, label: '3. Trade-Offs' },
+    { id: 4, label: '4. 3D Sim' },
   ];
 
+  const nextLabel =
+    activeStage === 1
+      ? 'Next: Architecture'
+      : activeStage === 2
+      ? 'Next: Trade-Offs'
+      : activeStage === 3
+      ? 'Next: 3D Sim'
+      : null;
+
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F4F6F9] text-[#0F172A]">
-      {/* TOP-LEVEL 4-STAGE SYSTEMS ENGINEERING HEADER */}
-      <header className="hud-glass z-30 flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-slate-200">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 px-2.5 items-center justify-center rounded-lg bg-[#EA580C] text-white font-bold text-xs tracking-wider shadow-sm">
-            INDUS
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F8FAFC] text-[#0F172A]">
+      {/* UNIFIED SINGLE-ROW TOP NAVIGATION BAR (HEIGHT: 56px) */}
+      <header className="bg-white border-b border-slate-200 px-5 h-14 flex items-center justify-between gap-4 shrink-0 z-30">
+        {/* Left: Compact Logo + Title */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EA580C] text-white font-bold text-xs tracking-wider">
+            IN
           </div>
-          <div>
-            <div className="font-bold text-sm tracking-tight text-[#0F172A]">
-              INDUS ROBOTICS · 4-STAGE SYSTEMS ENGINEERING STUDIO
-            </div>
-            <div className="text-[10px] font-mono-tech text-slate-500">
-              {selectedUseCase.industry} · {selectedUseCase.name} ({selectedUseCase.archetype} · {selectedUseCase.dof})
-            </div>
-          </div>
+          <span className="font-bold text-sm tracking-tight text-slate-900">
+            INDUS STUDIO
+          </span>
         </div>
 
-        {/* 4-Stage Navigation Tabs */}
-        <nav className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200">
+        {/* Center: Sleek Segmented Pill Stepper */}
+        <nav className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200">
           {tabs.map((t) => {
-            const Icon = t.icon;
             const active = activeStage === t.id;
+            const completed = t.id < activeStage;
             return (
               <button
                 key={t.id}
                 onClick={() => setActiveStage(t.id)}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
                   active
                     ? 'bg-slate-900 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                 }`}
               >
-                <Icon size={13} />
-                {t.label}
+                {completed && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+                )}
+                <span>{t.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* Export 4-Stage Spec & BOM PDF */}
-        <button
-          onClick={handleExportPdf}
-          className="flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition"
-        >
-          <FileText size={14} />
-          Spec & BOM (PDF)
-        </button>
+        {/* Right: Secondary PDF + Primary Next CTA */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={handleExportPdf}
+            className="h-9 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition"
+          >
+            <FileText size={14} className="text-slate-600" />
+            <span>Spec & BOM (PDF)</span>
+          </button>
+          {nextLabel && (
+            <button
+              onClick={() => setActiveStage((s) => Math.min(4, s + 1) as EngineeringStage)}
+              className="h-9 flex items-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 px-4 text-xs font-medium text-white transition"
+            >
+              <span>{nextLabel}</span>
+              <ArrowRight size={14} />
+            </button>
+          )}
+        </div>
       </header>
 
-      {/* ACTIVE STAGE VIEWPORT */}
-      <main className="flex-1 overflow-hidden relative">
+      {/* ACTIVE STAGE BODY */}
+      <main className="flex-1 min-h-0 overflow-hidden relative">
         {activeStage === 1 && (
           <Stage1Requirements
             selectedUseCase={selectedUseCase}
@@ -146,7 +162,6 @@ export function App() {
             onGravityGChange={setGravityG}
             budgetCapInr={budgetCapInr}
             onBudgetCapChange={setBudgetCapInr}
-            onProceedToStage2={() => setActiveStage(2)}
           />
         )}
         {activeStage === 2 && (
