@@ -48,7 +48,7 @@ export const Studio3DPage: React.FC<{
   onTelemetrySync,
 }) => {
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex flex-col h-full overflow-hidden page-enter">
       <div className="bg-white border-b border-slate-200 px-5 py-2 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -107,7 +107,7 @@ export const SpecificationsPage: React.FC<{
   const vertReachMm = linkSpecsMm.d1 + linkSpecsMm.a2 + linkSpecsMm.d4 + linkSpecsMm.d6;
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6">
+    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6 page-enter">
       <div className="max-w-5xl mx-auto space-y-5 pb-8">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -225,7 +225,7 @@ export const ArchitecturePage: React.FC<{
   ];
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFC]">
+    <div className="h-full overflow-y-auto bg-[#F8FAFC] page-enter">
       <div className="max-w-6xl mx-auto p-6 space-y-6">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
           <div className="text-xs font-bold uppercase tracking-widest text-[#EA580C]">
@@ -262,7 +262,7 @@ export const BomPage: React.FC<{
   const boq = useMemo(() => generateSiteBOQ(selectedUseCase, roomDimsMm), [selectedUseCase, roomDimsMm]);
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6">
+    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6 page-enter">
       <div className="max-w-6xl mx-auto space-y-5 pb-8">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -393,7 +393,7 @@ export const RoiPage: React.FC<{ selectedUseCase: UseCaseSpec }> = ({ selectedUs
   const annualCycles = metrics.estimatedJph * opHoursYear;
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6">
+    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6 page-enter">
       <div className="max-w-5xl mx-auto space-y-5 pb-8">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -481,7 +481,7 @@ export const TelemetryPage: React.FC<{
   onOpen3DStudio: () => void;
 }> = ({ selectedUseCase, telemetry, onOpen3DStudio }) => {
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6">
+    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6 page-enter">
       <div className="max-w-5xl mx-auto space-y-5 pb-8">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-wrap items-center justify-between gap-4">
           <div>

@@ -7,6 +7,7 @@ import {
   UseCaseSpec,
 } from '../data/useCaseRegistry';
 import { UseCaseVisual } from '../components/UseCaseVisual';
+import { Reveal } from '../components/Reveal';
 
 interface UseCasesPageProps {
   sectorFilter: 'All' | IndustrySector;
@@ -25,9 +26,9 @@ export const UseCasesPage: React.FC<UseCasesPageProps> = ({
       : USE_CASE_REGISTRY.filter((u) => u.industry === sectorFilter);
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6">
-      <div className="max-w-[1360px] mx-auto space-y-6">
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6 page-enter">
+      <div className="max-w-[1400px] mx-auto space-y-6">
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-wrap items-center justify-between gap-4 shadow-sm">
           <div>
             <div className="text-xs font-bold uppercase tracking-widest text-[#EA580C]">
               Multi-Industry Robotics Applications
@@ -44,7 +45,7 @@ export const UseCasesPage: React.FC<UseCasesPageProps> = ({
                 onClick={() => onSectorFilterChange(sec)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
                   sectorFilter === sec
-                    ? 'bg-slate-900 text-white border-slate-900'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
@@ -54,35 +55,34 @@ export const UseCasesPage: React.FC<UseCasesPageProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 pb-8">
-          {list.map((uc) => (
-            <div
-              key={uc.id}
-              className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between"
-            >
-              <div>
-                <UseCaseVisual useCase={uc} />
-                <div className="p-5 space-y-2">
-                  <div className="flex items-center justify-between text-[10px] font-mono-tech font-bold text-slate-500 uppercase">
-                    <span>{uc.industry}</span>
-                    <span className="text-[#EA580C]">{uc.archetype}</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 pb-8">
+          {list.map((uc, idx) => (
+            <Reveal key={uc.id} delayMs={(idx % 6) * 55}>
+              <div className="studio-card h-full bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm flex flex-col justify-between">
+                <div>
+                  <UseCaseVisual useCase={uc} />
+                  <div className="p-5 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] font-mono-tech font-bold text-slate-500 uppercase">
+                      <span>{uc.industry}</span>
+                      <span className="text-[#EA580C]">{uc.archetype}</span>
+                    </div>
+                    <h2 className="text-base font-bold text-slate-900">{uc.name}</h2>
+                    <p className="text-xs text-slate-600 leading-relaxed">{uc.dofRationale}</p>
                   </div>
-                  <h2 className="text-base font-bold text-slate-900">{uc.name}</h2>
-                  <p className="text-xs text-slate-600 leading-relaxed">{uc.dofRationale}</p>
+                </div>
+                <div className="px-5 pb-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-[11px] font-mono-tech font-semibold text-slate-700 tabular-nums">
+                    {uc.dof} · {uc.payloadKg.min}–{uc.payloadKg.max.toLocaleString()} kg
+                  </span>
+                  <button
+                    onClick={() => onSelectUseCaseDetail(uc)}
+                    className="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white flex items-center gap-1 transition"
+                  >
+                    Explore Use Case <ArrowRight size={13} />
+                  </button>
                 </div>
               </div>
-              <div className="px-5 pb-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-[11px] font-mono-tech font-semibold text-slate-700 tabular-nums">
-                  {uc.dof} · {uc.payloadKg.min}–{uc.payloadKg.max.toLocaleString()} kg
-                </span>
-                <button
-                  onClick={() => onSelectUseCaseDetail(uc)}
-                  className="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white flex items-center gap-1 transition"
-                >
-                  Explore Use Case <ArrowRight size={13} />
-                </button>
-              </div>
-            </div>
+            </Reveal>
           ))}
         </div>
       </div>
@@ -102,19 +102,19 @@ export const UseCaseDetailPage: React.FC<UseCaseDetailPageProps> = ({
   onOpenIn3DStudio,
 }) => {
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6">
+    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-6 page-enter">
       <div className="max-w-5xl mx-auto space-y-5 pb-8">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 rounded-lg px-3 py-1.5"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 rounded-lg px-3 py-1.5 shadow-sm transition"
         >
           <ArrowLeft size={14} /> Back to Use Cases
         </button>
 
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
           <div className="grid grid-cols-1 lg:grid-cols-12">
-            <div className="lg:col-span-6">
-              <UseCaseVisual useCase={useCase} className="h-full border-b-0 lg:border-r" />
+            <div className="lg:col-span-6 group">
+              <UseCaseVisual useCase={useCase} aspectClass="aspect-[16/10] lg:h-full" />
             </div>
             <div className="lg:col-span-6 p-6 space-y-4 flex flex-col justify-between">
               <div className="space-y-3">
